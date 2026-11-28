@@ -101,7 +101,6 @@ export async function POST(req: NextRequest) {
       voiceoverUrl,
       voiceoverDuration,
       spokenScript: script,
-      watermark: credits.plan === 'free',
       aspect: aspect as 'portrait' | 'tall' | 'square' | 'landscape',
     })
 

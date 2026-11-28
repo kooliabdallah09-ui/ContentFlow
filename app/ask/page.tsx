@@ -53,7 +53,7 @@ const SUGGESTION_GROUPS: { title: string; prompts: string[] }[] = [
     title: 'Behind the scenes',
     prompts: [
       'What AI models power ContentFlow?',
-      'Why does the free tier have a watermark?',
+      'Is there a watermark on the free plan?',
       'How are captions synced?',
     ],
   },

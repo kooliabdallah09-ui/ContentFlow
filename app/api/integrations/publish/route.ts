@@ -6,6 +6,9 @@ import { publishToInstagram, publishToFacebook } from '@/lib/integrations/instag
 import { initializeWordPressPublisher } from '@/lib/integrations/wordpress'
 import { createClient } from '@supabase/supabase-js'
 
+// Instagram video publishing waits for Meta to process the Reel.
+export const maxDuration = 300
+
 export async function POST(request: NextRequest) {
   try {
     const { contentId, platform } = await request.json()

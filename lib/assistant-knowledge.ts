@@ -26,7 +26,7 @@ ContentFlow generates short-form social media content with AI: UGC videos (Sora 
 - 24s, 36s — chained (multiple Sora clips, same reference frame) — COMING SOON
 
 # PRICING (1 credit = $0.025)
-- Free plan: 60cr at signup, no monthly refill, "Made with ContentFlow" watermark on output
+- Free plan: 60cr at signup, no monthly refill, clean output with no watermark (same as paid plans)
 - Starter: $19/month, 800cr (~9 Standard 8s or 7 Hero 8s)
 - Pro: $49/month, 2,000cr (~23 Standard 8s)
 - Agency: $149/month, 6,500cr (~77 Standard 8s)
@@ -42,7 +42,7 @@ Optional textarea on the UGC form. Users can paste their own script ("Use this s
 - "Why is my video failing?" → most commonly OpenAI account out of credits, content policy rejection, or transient API outage. The error message is now shown on the Avatar Video card.
 - "Can I use my own script?" → yes, paste it in the Custom Instructions field
 - "What's the difference between Standard and Hero?" → Hero overlays a custom voice (OpenAI TTS by default, or ElevenLabs if upgraded). Standard uses Sora's native voice. Both use the same visual pipeline.
-- "Why does the free tier have a watermark?" → it covers our API costs for free users. Upgrading to any paid plan removes it.
+- "Is there a watermark on the free plan?" → no. Every plan exports clean video, because a burned-in watermark makes Instagram stop recommending the reel to non-followers. The free plan is limited by credits and monthly caps instead.
 - "How long does a video take?" → ~3 minutes for Standard, ~4 for Hero.
 - "What does B-roll cutaway mean?" → While the character keeps speaking, the video briefly cuts to product or usage shots. Audio stays continuous.
 

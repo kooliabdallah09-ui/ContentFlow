@@ -49,24 +49,20 @@ export async function POST(request: NextRequest) {
       ? body.aspect
       : 'portrait'
 
-    // Free-plan users get the watermark; paid plans stay clean.
-    let isFreePlan = false
+    // Output is clean on every plan (no watermark). Still check the token is real.
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!,
     )
     const { data: userData } = await supabase.auth.getUser(authHeader.slice(7))
-    if (userData.user) {
-      const { data: credits } = await supabase
-        .from('user_credits').select('plan').eq('user_id', userData.user.id).maybeSingle()
-      isFreePlan = !credits?.plan || credits.plan === 'free'
+    if (!userData.user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const { renderId } = await submitStitchJob({
       talkingHeadUrl: usable[0].videoUrl,
       talkingHeadDuration: perClipLength,
       additionalTalkingHeadUrls: usable.slice(1).map(s => s.videoUrl),
-      watermark: isFreePlan,
       aspect,
     })
 
