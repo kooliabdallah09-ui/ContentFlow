@@ -812,7 +812,7 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
     setBenefits('')
   }
 
-  // Kick off hero-frame generation. Once we have 4 frames, move to the
+  // Kick off hero-frame generation. Once we have the frames, move to the
   // 'frames' step so the user can pick one.
   const requestHeroFrames = async (finalScript: string) => {
     setFramesLoading(true)
@@ -845,6 +845,7 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
             formatKey: activeFormatKey,
             videoDirection: customInstructions.trim() || undefined,
             sceneId,
+            engine,
           }
         : useTwoPerson
         ? {
@@ -861,6 +862,7 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
             formatKey: activeFormatKey,
             productType,
             productPhotoAngles,
+            engine,
           }
         : {
             productName,
@@ -1652,7 +1654,7 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
                 <path d="M22 12a10 10 0 0 0-10-10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
               </svg>
             )}
-            <span>{framesLoading ? 'Rendering 4 starting frames…' : isLoading ? 'Generating…' : 'Pick starting frame →'}</span>
+            <span>{framesLoading ? 'Rendering starting frames…' : isLoading ? 'Generating…' : 'Pick starting frame →'}</span>
           </button>
 
           {creditBalance < totalCredits && (

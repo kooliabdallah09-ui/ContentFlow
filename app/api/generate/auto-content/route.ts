@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { FAST } from '@/lib/ai-models'
 
 const CREDIT_COST = 2
@@ -11,7 +11,7 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const authHeader = request.headers.get('authorization')
     if (!authHeader?.startsWith('Bearer ')) {
@@ -44,16 +44,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', user.id)
-      .maybeSingle()
-    const balance = credits?.balance ?? 0
-    const packCredits = credits?.pack_credits ?? 0
-    if (balance < CREDIT_COST) {
-      return NextResponse.json({ error: 'Insufficient credits' }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, user.id, CREDIT_COST)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     const client = new Anthropic()
     const platformList = (platforms ?? []).join(', ') || 'Instagram, TikTok'
@@ -157,7 +150,7 @@ Preview: [preheader, max 100 chars]
     const content = message.content[0]
     if (content.type !== 'text') throw new Error('Unexpected response type')
 
-    await deductCredits(supabase, user.id, CREDIT_COST, balance, packCredits)
+    credit.charge?.commit()
 
     await supabase.from('ugc_content').insert([{
       user_id: user.id,
@@ -184,5 +177,15 @@ Preview: [preheader, max 100 chars]
       { error: error instanceof Error ? error.message : 'Internal server error' },
       { status: 500 }
     )
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

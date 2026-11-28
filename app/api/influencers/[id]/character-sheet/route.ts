@@ -5,7 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateCharacterSheet } from '@/lib/character-sheet'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { canAccessInfluencerStudio } from '@/lib/pov-access'
 
 export const maxDuration = 300
@@ -13,7 +13,7 @@ export const maxDuration = 300
 export const SHEET_CR = 8      // 2K NB Pro turnaround ≈ $0.14 raw × 1.4
 export const SHEET_4K_CR = 14  // 4K NB Pro turnaround ≈ $0.24 raw × 1.4
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePOST(credit: CreditHolder, request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const header = request.headers.get('Authorization')
     if (!header?.startsWith('Bearer ')) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -44,14 +44,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .maybeSingle()
     if (!influencer) return NextResponse.json({ error: 'Influencer not found' }, { status: 404 })
 
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (!credits || credits.balance < cost) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${cost}.` }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, cost)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     let sheetUrl: string
     try {
@@ -79,16 +74,21 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       }, { status: 502 })
     }
 
-    const { newBalance, newPackCredits } = await deductCredits(
-      supabase, userId, cost, credits.balance, credits.pack_credits ?? 0,
-    )
-    await supabase.from('user_credits')
-      .update({ balance: newBalance, pack_credits: newPackCredits })
-      .eq('user_id', userId)
+    credit.charge?.commit()
 
     return NextResponse.json({ characterSheetUrl: sheetUrl, creditsCharged: cost })
   } catch (err) {
     console.error('[influencers/character-sheet] failed:', err instanceof Error ? err.message : err)
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed' }, { status: 500 })
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request, { params })
+  } finally {
+    await credit.charge?.rollback()
   }
 }

@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import sharp from 'sharp'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import type { VoxBeat } from '@/lib/vox-beatmap'
+import { canAccessVoxStudio } from '@/lib/pov-access'
 
 export const maxDuration = 180
 
@@ -79,6 +80,8 @@ export async function POST(request: NextRequest) {
     )
     const { data: userData } = await supabase.auth.getUser(authHeader.slice(7))
     if (!userData.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    // Same gate as the Vox Studio page: these images are not charged.
+    if (!canAccessVoxStudio(userData.user.email)) return NextResponse.json({ error: 'Vox Studio is still in beta' }, { status: 403 })
     const userId = userData.user.id
 
     const body = await request.json()

@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { FAST } from '@/lib/ai-models'
 
 const CREDIT_COST = 2
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -32,16 +32,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
     }
 
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    const balance = credits?.balance ?? 0
-    const packCredits = credits?.pack_credits ?? 0
-    if (balance < CREDIT_COST) {
-      return NextResponse.json({ error: 'Insufficient credits' }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, CREDIT_COST)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     const client = new Anthropic()
 
@@ -67,7 +60,7 @@ Return ONLY the updated content. No explanation, no preamble, no quotes around i
     const content = message.content[0]
     if (content.type !== 'text') throw new Error('Unexpected response type')
 
-    await deductCredits(supabase, userId, CREDIT_COST, balance, packCredits)
+    credit.charge?.commit()
 
     await supabase.from('ugc_content').insert([{
       user_id: userId,
@@ -85,5 +78,15 @@ Return ONLY the updated content. No explanation, no preamble, no quotes around i
       { error: error instanceof Error ? error.message : 'Internal server error' },
       { status: 500 }
     )
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

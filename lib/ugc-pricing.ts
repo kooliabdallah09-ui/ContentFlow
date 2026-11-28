@@ -16,7 +16,7 @@ export type UGCResolution = '480p' | '720p' | '1080p' | '4k'
 export type UGCEngine = 'seedance-2' | 'seedance-2-5' | 'seedance-mini' | 'omni-flash'
 
 const MARKUP    = 1.4
-const NB_PRO    = 0.075  // one Nano Banana Pro frame at 1K/2K
+const NB_PRO    = 0.134  // one Nano Banana Pro frame at 1K/2K (Google list price, checked 2026-11-27)
 const CLAUDE    = 0.010  // script + prompt calls
 const CR_VALUE  = 0.025  // 1 credit = $0.025 USD
 
@@ -32,8 +32,8 @@ export const DRAFT_FRAME_COUNT = 1
 // thin-margin entry price: about 10% over cost instead of the usual 40% on video.
 const MARKUP_DRAFT = 1.1
 
-// Nano Banana Pro bills 1K and 2K identically; 4K is about 1.7x.
-const NB_PRO_4K_MULT = 1.7
+// Nano Banana Pro bills 1K and 2K identically; 4K is $0.24.
+const NB_PRO_4K_MULT = 0.24 / NB_PRO
 
 // Raw Seedance 2.0 cost per second at portrait 9:16 (actual BytePlus rates)
 const SEEDANCE_RAW_PER_S: Record<UGCResolution, number> = {
@@ -60,10 +60,10 @@ const SEEDANCE_MINI_RAW_PER_S: Record<'480p' | '720p', number> = {
   '720p': (720  * 1280 * 24) / 1024 / 1_000_000 * 3.5,  // $0.0756/s
 }
 
-// Veo 3.1 Fast on Vertex — admin-only. Google public rate × 1.4 markup.
+// Veo 3.1 Fast with audio on Vertex — admin-only. Google list price (checked 2026-11-27).
 const OMNI_FLASH_RAW_PER_S: Record<'720p' | '1080p', number> = {
-  '720p':  0.40,  // $0.40/s Google Vertex Veo 3.1 Fast
-  '1080p': 0.65,
+  '720p':  0.10,
+  '1080p': 0.12,
 }
 
 // Derived cr/s table (for display in the resolution picker)
@@ -140,3 +140,7 @@ export function ugcPackageCost(
   const totalUSD = (rawPerS * durationSeconds + CLAUDE) * markup + framesUSD
   return Math.ceil(totalUSD / CR_VALUE)
 }
+
+// The least a UGC video can cost: used to refuse uncharged starting frames to
+// accounts that couldn't afford any video made from them.
+export const CHEAPEST_AD_CR = ugcPackageCost(5, '480p', 'seedance-mini')

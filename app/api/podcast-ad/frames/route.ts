@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
+import { SEEDANCE_CR_PER_SECOND } from '@/lib/ugc-pricing'
+import { PODCAST_SHOT_DURATIONS } from '@/lib/podcast-ad'
+import { reserveStartingFrames, type SpendSlot } from '@/lib/unpaid-renders'
 
 export const maxDuration = 180
 
@@ -52,6 +55,8 @@ REALISM: Photoreal skin. Not airbrushed. Real candid podcast atmosphere.`,
 const VARIANT_LABELS = ['Wide two-shot A', 'Wide two-shot B', 'Lateral angle (left)', 'Lateral angle (right)']
 
 export async function POST(request: NextRequest) {
+  let slot: SpendSlot | undefined
+  let generated = false
   try {
     const authHeader = request.headers.get('Authorization')
     if (!authHeader?.startsWith('Bearer ')) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -63,6 +68,12 @@ export async function POST(request: NextRequest) {
     const { data: userData } = await supabase.auth.getUser(authHeader.slice(7))
     if (!userData.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const userId = userData.user.id
+
+    // No credits are taken here, so require enough for the 720p render these
+    // frames lead to, and cap how often this can run unpaid.
+    const renderSeconds = Object.values(PODCAST_SHOT_DURATIONS).reduce((a, b) => a + b, 0)
+    slot = await reserveStartingFrames(supabase, userData.user, Math.ceil(SEEDANCE_CR_PER_SECOND['720p'] * renderSeconds))
+    if (!slot.ok) return NextResponse.json({ error: slot.error }, { status: slot.status })
 
     const body = await request.json()
     const { hostInfluencerId, expertInfluencerId, productName, aspect, sceneId, refImageBase64, refImageMime } = body as {
@@ -157,6 +168,7 @@ export async function POST(request: NextRequest) {
         })
       )
     )
+    generated = settled.some(r => r.status === 'fulfilled')
 
     // Upload successful frames to Supabase storage.
     const stamp = Date.now()
@@ -186,5 +198,8 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error('podcast-ad/frames error:', err)
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Frame generation failed' }, { status: 500 })
+  } finally {
+    // Nothing was generated, so nothing was spent: give the slot back.
+    if (slot?.ok && !generated) await slot.cancel()
   }
 }

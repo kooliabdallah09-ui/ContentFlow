@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { submitSeedanceJob } from '@/lib/seedance'
 import { buildShotPrompt, PODCAST_SHOT_DURATIONS, type PodcastScript, type PodcastCharacter } from '@/lib/podcast-ad'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
+import { settleStartingFrames } from '@/lib/unpaid-renders'
 import { SEEDANCE_CR_PER_SECOND } from '@/lib/ugc-pricing'
 
 export const maxDuration = 180
@@ -16,7 +17,7 @@ export const maxDuration = 180
 // synthesise the seated composition. Once we add frame-extraction from a
 // finished Seedance video, shot 6 can chain from shot 5 properly.
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const authHeader = request.headers.get('Authorization')
     if (!authHeader?.startsWith('Bearer ')) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -98,14 +99,9 @@ export async function POST(request: NextRequest) {
     const perSec = SEEDANCE_CR_PER_SECOND[res]
     const totalCost = Math.ceil(perSec * totalSeconds)
 
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (!credits || credits.balance < totalCost) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${totalCost}.` }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, totalCost)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     // Submit all 6 shots in parallel.
     const shotIndices = [1, 2, 3, 4, 5, 6] as const
@@ -141,14 +137,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'All shots failed to submit', jobs }, { status: 500 })
     }
 
-    // Charge proportionally — only for shots that submitted.
+    // Charged for all shots up front; give back the share that didn't submit.
     const charged = Math.ceil((totalCost * succeeded) / shotIndices.length)
-    const { newBalance, newPackCredits } = await deductCredits(
-      supabase, userId, charged, credits.balance, credits.pack_credits ?? 0,
-    )
-    await supabase.from('user_credits')
-      .update({ balance: newBalance, pack_credits: newPackCredits })
-      .eq('user_id', userId)
+    await credit.charge?.refund(totalCost - charged)
+    credit.charge?.commit()
+    const newBalance = (credit.charge?.newBalance ?? 0) + (totalCost - charged)
+    await settleStartingFrames(userId)
 
     return NextResponse.json({
       jobs,
@@ -160,5 +154,15 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error('podcast-ad/render error:', err)
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Render failed' }, { status: 500 })
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

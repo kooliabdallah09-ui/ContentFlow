@@ -7,7 +7,8 @@ import { buildCharacterPrompt as buildCharacterImagePrompt, shotDirectionFor, SH
 import { inferProductCategory } from '@/lib/multi-shot'
 import { getCampaignFormat } from '@/lib/campaign-formats'
 import { FAST } from '@/lib/ai-models'
-import { heroFrameCount, type UGCEngine } from '@/lib/ugc-pricing'
+import { heroFrameCount, CHEAPEST_AD_CR, type UGCEngine } from '@/lib/ugc-pricing'
+import { reserveStartingFrames, type SpendSlot } from '@/lib/unpaid-renders'
 
 // Vercel Fluid Compute ceiling — Nano Banana Pro character generation
 // occasionally spikes over 180s under load. 300s is the platform max.
@@ -18,6 +19,8 @@ export const maxDuration = 300
 // the user a picker. No credits deducted here — the video-only cost is charged
 // later at /api/ugc/animate against the frame the user chose.
 export async function POST(request: NextRequest) {
+  let slot: SpendSlot | undefined
+  let generated = false
   try {
     const authHeader = request.headers.get('Authorization')
     if (!authHeader?.startsWith('Bearer ')) {
@@ -30,6 +33,10 @@ export async function POST(request: NextRequest) {
     const { data: userData } = await supabase.auth.getUser(authHeader.slice(7))
     if (!userData.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const userId = userData.user.id
+
+    // No credits are taken here, so cap how often this can run unpaid.
+    slot = await reserveStartingFrames(supabase, userData.user, CHEAPEST_AD_CR)
+    if (!slot.ok) return NextResponse.json({ error: slot.error }, { status: slot.status })
 
     const body = await request.json()
     const {
@@ -400,6 +407,7 @@ ${directionBlock}
     const frameTotal = heroFrameCount(frameEngine)
     const settled = await Promise.allSettled(Array.from({ length: frameTotal }, () => generateOne()))
     const successes = settled.filter((r): r is PromiseFulfilledResult<{ base64: string; mimeType: string }> => r.status === 'fulfilled')
+    generated = successes.length > 0
     if (successes.length === 0) {
       const first = settled.find(r => r.status === 'rejected') as PromiseRejectedResult | undefined
       throw new Error(first?.reason?.message ?? 'All hero frames failed to render')
@@ -457,5 +465,8 @@ ${directionBlock}
       { error: err instanceof Error ? err.message : 'Hero frame generation failed' },
       { status: 500 },
     )
+  } finally {
+    // Nothing was generated, so nothing was spent: give the slot back.
+    if (slot?.ok && !generated) await slot.cancel()
   }
 }

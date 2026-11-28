@@ -1,8 +1,9 @@
+import { CAROUSEL_SLIDE_CR } from './image-pricing'
 import { ugcPackageCost } from './ugc-pricing'
 
 // What each kind of planned post costs. Videos reuse the real pricing
 // function; image and carousel prices mirror their generators
-// (app/api/content/generate/image: Pro 2K = 10 cr, .../carousel: 5 cr a slide).
+// (app/api/content/generate/image: Pro 2K = 10 cr, .../carousel: lib/image-pricing.ts).
 
 export type PlanKind = 'video' | 'carousel' | 'image'
 export type PlanQuality = 'draft' | 'full'
@@ -11,7 +12,7 @@ export type PlanQuality = 'draft' | 'full'
 // clips and stay off the list until a real render of each has been checked.
 export const PLANNER_DURATIONS = [10, 15] as const
 export const IMAGE_POST_COST = 10
-export const CAROUSEL_SLIDE_COST = 5
+export const CAROUSEL_SLIDE_COST = CAROUSEL_SLIDE_CR
 export const CAROUSEL_SLIDES = 5
 
 export interface CostableItem {

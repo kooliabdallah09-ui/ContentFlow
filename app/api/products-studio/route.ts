@@ -8,7 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { SMART } from '@/lib/ai-models'
 
 export const maxDuration = 120
@@ -56,7 +56,7 @@ Study ALL attached photos of the product (they show different angles of the SAME
   "appearance_prompt": "a dense visual description an image model can use to render this EXACT product faithfully: packaging type + material, colours, label text and layout, logo placement, cap/closure, proportions, finish (matte/gloss), contents if visible"
 }`
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const userId = await authUser(request)
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -77,14 +77,9 @@ export async function POST(request: NextRequest) {
       ? body.websiteUrl.trim().slice(0, 500)
       : null
 
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (!credits || credits.balance < PRODUCT_CREATE_CR) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${PRODUCT_CREATE_CR}.` }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, PRODUCT_CREATE_CR)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     // 1) Sonnet studies every angle and writes the sheet.
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
@@ -160,16 +155,21 @@ export async function POST(request: NextRequest) {
       .single()
     if (insErr) throw insErr
 
-    const { newBalance, newPackCredits } = await deductCredits(
-      supabase, userId, PRODUCT_CREATE_CR, credits.balance, credits.pack_credits ?? 0,
-    )
-    await supabase.from('user_credits')
-      .update({ balance: newBalance, pack_credits: newPackCredits })
-      .eq('user_id', userId)
+    credit.charge?.commit()
 
     return NextResponse.json({ product, creditsCharged: PRODUCT_CREATE_CR }, { status: 201 })
   } catch (err) {
     console.error('[products-studio] create failed:', err instanceof Error ? err.message : err)
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed' }, { status: 500 })
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

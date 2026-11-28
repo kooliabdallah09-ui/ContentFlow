@@ -1,10 +1,10 @@
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { generateVoice } from '@/lib/elevenlabs'
 import { CREDIT_COSTS } from '@/lib/credits'
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -52,30 +52,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Calculate credit cost
-    const creditCost = CREDIT_COSTS.voice
+    // Same rate as /api/voiceover: 1 credit per 80 characters, with a minimum.
+    const creditCost = Math.max(CREDIT_COSTS.voice, Math.ceil(text.length / 80))
 
-    // Check user credits
-    const { data: userCredits, error: creditsError } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .single()
-
-    if (creditsError || !userCredits) {
-      return NextResponse.json(
-        { error: 'Could not verify user credits' },
-        { status: 500 }
-      )
-    }
-
-    if (userCredits.balance < creditCost) {
-      return NextResponse.json(
-        {
-          error: `Insufficient credits. Need ${creditCost}, have ${userCredits.balance}`,
-        },
-        { status: 400 }
-      )
-    }
+    const charge = await chargeCredits(supabase, userId, creditCost)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     // Generate voice with ElevenLabs
     const result = await generateVoice(text, voiceId, stability, similarityBoost)
@@ -110,7 +92,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Deduct credits
-    const { newBalance } = await deductCredits(supabase, userId, creditCost, userCredits.balance, userCredits.pack_credits)
+    credit.charge?.commit()
+    const newBalance = credit.charge?.newBalance ?? 0
 
     // Log transaction
     await supabase.from('credit_transactions').insert({
@@ -154,5 +137,15 @@ export async function POST(request: NextRequest) {
       { error: error instanceof Error ? error.message : 'Generation failed' },
       { status: 500 }
     )
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

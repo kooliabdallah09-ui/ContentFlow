@@ -17,7 +17,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { getSeedanceStatus } from '@/lib/seedance'
 import { getStitchStatus } from '@/lib/shotstack'
-import { addCredits } from '@/lib/credits'
+import { addCredits } from '@/lib/deduct-credits'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Supa = SupabaseClient<any, 'public', any>
@@ -126,7 +126,14 @@ async function refundOnce(supabase: Supa, row: PendingRow, reason: string): Prom
   if (!claimed?.length) return 0
 
   try {
-    await addCredits(row.user_id, cost, 'refund', `Refund — render failed (${reason})`)
+    await addCredits(supabase, row.user_id, cost)
+    await supabase.from('credit_transactions').insert({
+      user_id: row.user_id,
+      amount: cost,
+      transaction_type: 'refund',
+      content_type: 'video',
+      description: `Refund — render failed (${reason})`.slice(0, 200),
+    })
     return cost
   } catch (err) {
     // Release the claim so a later run can retry the credit.

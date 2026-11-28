@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import DodoPayments from 'dodopayments'
 import { PACK_CREDITS } from '@/lib/credit-packs'
 import { verifyDodoSignature, getProductIdToPackKey, getProductIdToPlanKey, PLAN_CREDITS } from '@/lib/dodo-webhook'
+import { addCredits } from '@/lib/deduct-credits'
 
 export const maxDuration = 60
 
@@ -192,13 +193,10 @@ export async function POST(request: NextRequest) {
 
       if (packKey && PACK_CREDITS[packKey]) {
         const creditsToAdd = PACK_CREDITS[packKey]
-        const { data: existing } = await supabase
-          .from('user_credits').select('balance, pack_credits').eq('user_id', userId).maybeSingle()
-        const newPackCredits = (existing?.pack_credits ?? 0) + creditsToAdd
-        const newBalance = (existing?.balance ?? 0) + creditsToAdd
-        await supabase.from('user_credits')
-          .update({ balance: newBalance, pack_credits: newPackCredits, updated_at: new Date().toISOString() })
-          .eq('user_id', userId)
+        // Atomic, so a render being charged at the same moment can't be erased.
+        // Throws if it fails: the outer handler releases the event claim and
+        // answers with an error, so Dodo retries the delivery.
+        await addCredits(supabase, userId, creditsToAdd, creditsToAdd)
         console.log(`[dodo/webhook] pack ${packKey} (+${creditsToAdd}cr) for user ${userId}`)
         return NextResponse.json({ ok: true })
       }

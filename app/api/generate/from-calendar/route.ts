@@ -1,11 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 import Anthropic from "@anthropic-ai/sdk";
-import { deductCredits } from "@/lib/deduct-credits";
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { FAST } from '@/lib/ai-models'
 
 const CREDIT_COST = 2;
 
-export async function POST(request: Request) {
+async function handlePOST(credit: CreditHolder, request: Request) {
   const authHeader = request.headers.get("authorization");
   if (!authHeader?.startsWith("Bearer ")) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -47,16 +47,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data: credits } = await supabase
-      .from("user_credits")
-      .select("balance, pack_credits")
-      .eq("user_id", userData.user.id)
-      .maybeSingle();
-    const balance = credits?.balance ?? 0;
-    const packCredits = credits?.pack_credits ?? 0;
-    if (balance < CREDIT_COST) {
-      return Response.json({ error: "Insufficient credits" }, { status: 402 });
-    }
+    const charge = await chargeCredits(supabase, userData.user.id, CREDIT_COST)
+    if (!charge.ok) return Response.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     // Generate content based on content type
     const client = new Anthropic();
@@ -156,7 +149,7 @@ Return as a structured outline that the user can expand.`;
       }
     }
 
-    await deductCredits(supabase, userData.user.id, CREDIT_COST, balance, packCredits);
+    credit.charge?.commit()
 
     await supabase.from("ugc_content").insert([{
       user_id: userData.user.id,
@@ -181,5 +174,15 @@ Return as a structured outline that the user can expand.`;
       { error: "Failed to generate content" },
       { status: 500 }
     );
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: Request) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

@@ -72,62 +72,6 @@ export async function initializeUserCredits(userId: string, plan: keyof typeof P
   return data
 }
 
-export async function deductCredits(
-  userId: string,
-  amount: number,
-  contentType: string,
-  contentId?: string,
-  description?: string
-) {
-  const supabase = getSupabase()
-  if (!supabase) throw new Error('Supabase not available')
-
-  // Atomic check-and-deduct via a Postgres RPC that runs inside a single
-  // transaction and locks the user_credits row (SELECT ... FOR UPDATE).
-  // Prevents the race where two concurrent generation requests both pass
-  // the balance check and cause an overdraft.
-  const { data, error } = await supabase.rpc('deduct_credits_atomic', {
-    p_user_id: userId,
-    p_amount: amount,
-  })
-  if (error) {
-    if (error.message?.toLowerCase().includes('insufficient')) {
-      throw new Error('Insufficient credits')
-    }
-    throw error
-  }
-  const newBalance = typeof data === 'number' ? data : (data?.new_balance ?? 0)
-
-  await logCreditTransaction(
-    userId,
-    amount,
-    'generation',
-    contentType,
-    contentId,
-    description || `${contentType} generation`
-  )
-
-  return { newBalance }
-}
-
-export async function addCredits(userId: string, amount: number, transactionType: 'generation' | 'purchase' | 'refund' | 'monthly_reset' | 'bonus' = 'purchase', description?: string) {
-  const supabase = getSupabase()
-  if (!supabase) throw new Error('Supabase not available')
-
-  const credits = await getUserCredits(userId)
-
-  const { error: updateError } = await supabase
-    .from('user_credits')
-    .update({ balance: credits.balance + amount })
-    .eq('user_id', userId)
-
-  if (updateError) throw updateError
-
-  await logCreditTransaction(userId, amount, transactionType, undefined, undefined, description || `${transactionType}: +${amount} credits`)
-
-  return { newBalance: credits.balance + amount }
-}
-
 export async function logCreditTransaction(
   userId: string,
   amount: number,
@@ -149,28 +93,6 @@ export async function logCreditTransaction(
   })
 
   if (error) throw error
-}
-
-export async function resetMonthlyCredits(userId: string) {
-  const supabase = getSupabase()
-  if (!supabase) throw new Error('Supabase not available')
-
-  const credits = await getUserCredits(userId)
-  const resetDate = new Date()
-  resetDate.setMonth(resetDate.getMonth() + 1)
-  resetDate.setDate(1)
-
-  const { error } = await supabase
-    .from('user_credits')
-    .update({
-      balance: credits.monthly_credits,
-      reset_date: resetDate.toISOString(),
-    })
-    .eq('user_id', userId)
-
-  if (error) throw error
-
-  await logCreditTransaction(userId, credits.monthly_credits, 'monthly_reset', undefined, undefined, 'Monthly credit reset')
 }
 
 export function getCreditCost(contentType: string): number {

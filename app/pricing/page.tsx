@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { CAROUSEL_SLIDE_CR, CAROUSEL_SLIDE_NB2_CR } from '@/lib/image-pricing'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/auth'
 import { Logo } from '@/components/Logo'
@@ -108,9 +109,9 @@ const CONTENT_TYPES_PUB: PubContentType[] = [
     opts: [{ key: 'duration', choices: ['30s','60s','90s','120s'], default: '30s' }],
     crMod: (s) => Math.max(5, Math.ceil((parseInt(s.duration) || 30) * 15 / 80)) },
   { key: 'social', label: 'Social Post', sub: 'AI copywriting', color: '#D98E5F', crBase: 5 },
-  { key: 'carousel', label: 'Carousel', sub: 'AI slides · per carousel', color: '#B4776A', crBase: 30,
+  { key: 'carousel', label: 'Carousel', sub: 'AI slides · per carousel', color: '#B4776A', crBase: 6 * CAROUSEL_SLIDE_CR,
     opts: [{ key: 'slides', choices: ['4','6','8','10'], default: '6' }, { key: 'model', choices: ['Budget (NB2)','Standard (NBPro)'], default: 'Standard (NBPro)' }],
-    crMod: (s) => (parseInt(s.slides) || 6) * (s.model === 'Budget (NB2)' ? 3 : 5) },
+    crMod: (s) => (parseInt(s.slides) || 6) * (s.model === 'Budget (NB2)' ? CAROUSEL_SLIDE_NB2_CR : CAROUSEL_SLIDE_CR) },
 ]
 
 function pubGetCrEach(t: PubContentType, sel: Record<string, string>): number {

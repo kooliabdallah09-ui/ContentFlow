@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import sharp from 'sharp'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { submitSeedanceJob } from '@/lib/seedance'
 import { submitOmniFlashJob } from '@/lib/vertex-video'
 import { canAccessOmniFlashVideo } from '@/lib/pov-access'
@@ -9,7 +9,7 @@ import { refineProductInFrame, renderCutawayFrame } from '@/lib/nanobanana'
 import { planCutaways, cutawayFramePrompt, cutawayMotionPrompt, inferProductCategory, type CutawaySlot } from '@/lib/multi-shot'
 import { gridifyWithValidation, GRID_RETRIES, gridify, isSensitivityFlag, attachProductReference } from '@/lib/gridify'
 import { buildSeedanceUGCPrompt } from '@/lib/ugc-seedance-prompt'
-import { CREDIT_COSTS } from '@/lib/credits'
+import { settleStartingFrames } from '@/lib/unpaid-renders'
 import {
   DEFAULT_TIER,
   DEFAULT_DURATION,
@@ -28,7 +28,7 @@ export const maxDuration = 300
 // Seedance against that chosen frame, deduct credits, and record the
 // generation. Everything downstream (video-status polling, stitch) is
 // unchanged from the legacy orchestrate path.
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const authHeader = request.headers.get('Authorization')
     if (!authHeader?.startsWith('Bearer ')) {
@@ -118,20 +118,16 @@ export async function POST(request: NextRequest) {
     // plus per-second Seedance 2.0 rate at the chosen resolution. Kept in
     // lockstep with the client UGC builder's cost card via lib/ugc-pricing.
     const { ugcPackageCost } = await import('@/lib/ugc-pricing')
-    let totalCost = 0
-    if (ugcType === 'image-with-voiceover' || ugcType === 'all') totalCost += CREDIT_COSTS.image
-    if (ugcType === 'video-with-voiceover' || ugcType === 'all') totalCost += ugcPackageCost(duration, resolution, engine)
+    // This route always renders a video, so it always charges the video price.
+    // `ugcType` comes from the client and only labels the saved content: it must
+    // never decide what the render costs.
+    const totalCost = ugcPackageCost(duration, resolution, engine)
     // tier is retained for compatibility with existing callers; not used here.
     void calculateVideoCredits; void tier
 
-    const { data: userCredits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (!userCredits || userCredits.balance < totalCost) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${totalCost}, have ${userCredits?.balance ?? 0}` }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, totalCost)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     const safeProductName = String(productName || 'the topic').trim() || 'the topic'
     const safeProductDescription = String(productDescription || 'general talking-head content').trim() || 'general talking-head content'
@@ -481,7 +477,8 @@ export async function POST(request: NextRequest) {
       status: 'generating',
     })
 
-    const { newBalance } = await deductCredits(supabase, userId, totalCost, userCredits.balance, userCredits.pack_credits)
+    credit.charge?.commit()
+    const newBalance = credit.charge?.newBalance ?? 0
     await supabase.from('credit_transactions').insert({
       user_id: userId,
       amount: totalCost,
@@ -489,6 +486,7 @@ export async function POST(request: NextRequest) {
       content_type: 'ugc_package',
       description: `UGC package: ${safeProductName} (Seedance)`,
     })
+    await settleStartingFrames(userId)
 
     return NextResponse.json({
       success: true,
@@ -505,5 +503,15 @@ export async function POST(request: NextRequest) {
       { error: err instanceof Error ? err.message : 'Animate failed' },
       { status: 500 },
     )
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

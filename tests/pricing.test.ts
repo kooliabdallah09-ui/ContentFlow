@@ -3,6 +3,8 @@
 import { describe, it, expect } from 'vitest'
 import { ugcPackageCost, heroFrameCount, type UGCResolution } from '@/lib/ugc-pricing'
 import { CREDIT_PACKS } from '@/lib/credit-packs'
+import { NB_PRO_IMAGE_CR, CAROUSEL_SLIDE_NB2_CR, SCENE_CREATE_NB2_CR } from '@/lib/image-pricing'
+import { calculateVideoCredits } from '@/lib/tiers'
 
 // Official BytePlus costs for a 5 s portrait clip (from the BytePlus calculator).
 const SEEDANCE_5S: Record<string, number> = {
@@ -12,7 +14,7 @@ const SEEDANCE_5S: Record<string, number> = {
   'seedance-mini:480p': 0.1758,
   'seedance-mini:720p': 0.378,
 }
-const FRAME = 0.075  // Nano Banana Pro, one starting frame
+const FRAME = 0.134  // Nano Banana Pro list price, one starting frame (2026-11-27)
 const CLAUDE = 0.01  // script + prompts
 
 function rawCostUSD(engine: 'seedance-2' | 'seedance-mini', res: UGCResolution, seconds: number) {
@@ -25,11 +27,11 @@ const MONTHLY_PLANS = { lite: 8 / 300, starter: 19 / 800, pro: 49 / 2000, agency
 const PACKS = Object.fromEntries(CREDIT_PACKS.map(p => [p.key, p.priceUSD / p.credits]))
 
 describe('known prices', () => {
-  it('full quality 5 s 720p costs 49 credits', () => {
-    expect(ugcPackageCost(5, '720p', 'seedance-2')).toBe(49)
+  it('full quality 5 s 720p costs 54 credits', () => {
+    expect(ugcPackageCost(5, '720p', 'seedance-2')).toBe(54)
   })
-  it('draft 5 s 720p costs 21 credits', () => {
-    expect(ugcPackageCost(5, '720p', 'seedance-mini')).toBe(21)
+  it('draft 5 s 720p costs 23 credits', () => {
+    expect(ugcPackageCost(5, '720p', 'seedance-mini')).toBe(23)
   })
   it('draft bills 1 frame, full quality bills 2', () => {
     expect(heroFrameCount('seedance-mini')).toBe(1)
@@ -69,5 +71,25 @@ describe('drafts never sell below cost on monthly plans', () => {
         expect(revenue).toBeGreaterThan(rawCostUSD('seedance-mini', res, s))
       })
     }
+  }
+})
+
+describe('single images never sell below cost', () => {
+  // Cheapest credit on sale is Agency yearly.
+  const cheapest = Math.min(...Object.values(MONTHLY_PLANS), ...Object.values(PACKS), 1490 / 12 / 6500)
+  it('Nano Banana Pro image (carousel slide, chat image, scene, business card)', () => {
+    expect(NB_PRO_IMAGE_CR * cheapest).toBeGreaterThan(0.134 + 0.005)
+  })
+  it('cheaper-model images', () => {
+    expect(CAROUSEL_SLIDE_NB2_CR * cheapest).toBeGreaterThan(0.039)
+    expect(SCENE_CREATE_NB2_CR * cheapest).toBeGreaterThan(0.039 + 0.005)
+  })
+})
+
+describe('"from" prices match what is charged', () => {
+  for (const d of [5, 10, 15, 20, 30] as const) {
+    it(`${d}s`, () => {
+      expect(calculateVideoCredits('standard', d)).toBe(ugcPackageCost(d, '720p'))
+    })
   }
 })

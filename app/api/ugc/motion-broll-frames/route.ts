@@ -4,6 +4,8 @@ import sharp from 'sharp'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { getCampaignFormat } from '@/lib/campaign-formats'
 import { buildMotionBrollFramePrompt, motionBrollShotDirectionFor } from '@/lib/motion-broll-prompt'
+import { heroFrameCount, CHEAPEST_AD_CR } from '@/lib/ugc-pricing'
+import { reserveStartingFrames, type SpendSlot } from '@/lib/unpaid-renders'
 
 const PACKAGING_FORMATS = new Set(['unboxing-asmr', 'mystery-box'])
 
@@ -12,10 +14,12 @@ export const maxDuration = 180
 // Motion-broll first-frame builder. Product-first, no character, no
 // dialogue. Composes a hero product still per the format's framing spec
 // (aesthetic beauty shot, hands-only ASMR unbox, mystery box, crush test,
-// product showcase, hyper-motion). Fans out 4 attempts, uploads them, and
+// product showcase, hyper-motion). Fans out 2 attempts (1 for drafts), uploads them, and
 // returns the URLs so the client can pick one and hand it to
 // /api/ugc/motion-broll-animate for Seedance.
 export async function POST(request: NextRequest) {
+  let slot: SpendSlot | undefined
+  let generated = false
   try {
     const authHeader = request.headers.get('Authorization')
     if (!authHeader?.startsWith('Bearer ')) {
@@ -29,6 +33,10 @@ export async function POST(request: NextRequest) {
     if (!userData.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const userId = userData.user.id
 
+    // No credits are taken here, so cap how often this can run unpaid.
+    slot = await reserveStartingFrames(supabase, userData.user, CHEAPEST_AD_CR)
+    if (!slot.ok) return NextResponse.json({ error: slot.error }, { status: slot.status })
+
     const body = await request.json()
     const {
       productName,
@@ -41,6 +49,7 @@ export async function POST(request: NextRequest) {
       formatKey,
       videoDirection,
       sceneId,
+      engine,
     } = body as Record<string, unknown>
 
     if (typeof formatKey !== 'string' || !formatKey) {
@@ -148,8 +157,11 @@ export async function POST(request: NextRequest) {
       return { base64: f.imageBase64, mimeType: f.mimeType }
     }
 
-    const settled = await Promise.allSettled([generateOne(), generateOne(), generateOne(), generateOne()])
+    // Same count as /api/ugc/motion-broll-animate bills: 2 for full quality, 1 for draft.
+    const frameTotal = heroFrameCount(engine === 'seedance-mini' ? 'seedance-mini' : 'seedance-2')
+    const settled = await Promise.allSettled(Array.from({ length: frameTotal }, () => generateOne()))
     const successes = settled.filter((r): r is PromiseFulfilledResult<{ base64: string; mimeType: string }> => r.status === 'fulfilled')
+    generated = successes.length > 0
     if (successes.length === 0) {
       const first = settled.find(r => r.status === 'rejected') as PromiseRejectedResult | undefined
       throw new Error(first?.reason?.message ?? 'All motion-broll frames failed to render')
@@ -183,5 +195,8 @@ export async function POST(request: NextRequest) {
       { error: err instanceof Error ? err.message : 'Motion-broll frame generation failed' },
       { status: 500 },
     )
+  } finally {
+    // Nothing was generated, so nothing was spent: give the slot back.
+    if (slot?.ok && !generated) await slot.cancel()
   }
 }

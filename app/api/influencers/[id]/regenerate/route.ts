@@ -11,7 +11,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { canAccessInfluencerStudio } from '@/lib/pov-access'
 import { CANDIDATE_VIBES, INFLUENCER_CANDIDATES_CR, INFLUENCER_CANDIDATES_NB2_CR } from '@/app/api/influencers/route'
 import { SMART } from '@/lib/ai-models'
@@ -64,7 +64,7 @@ CRITICAL RULES:
 - NEVER invent new features. NEVER drop existing features unless the tweak explicitly asks to.
 `
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePOST(credit: CreditHolder, request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const header = request.headers.get('Authorization')
     if (!header?.startsWith('Bearer ')) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -89,14 +89,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .maybeSingle()
     if (!influencer) return NextResponse.json({ error: 'Influencer not found' }, { status: 404 })
 
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (!credits || credits.balance < cost) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${cost}.` }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, cost)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     // Pull the original user reference photos if we have them — we want the
     // regen anchored to real photos, not the drifted portrait.
@@ -185,10 +180,7 @@ ${influencer.appearance_prompt}`
 
     // 3) Charge upfront. /finalize will update the row and clean up old
     // artifacts without charging again.
-    const { newBalance, newPackCredits } = await deductCredits(
-      supabase, userId, cost, credits.balance, credits.pack_credits ?? 0,
-    )
-    await supabase.from('user_credits').update({ balance: newBalance, pack_credits: newPackCredits }).eq('user_id', userId)
+    credit.charge?.commit()
 
     // Client gets everything it needs to call /finalize with an
     // updateInfluencerId so the row is REPLACED not created.
@@ -210,5 +202,15 @@ ${influencer.appearance_prompt}`
   } catch (err) {
     console.error('[influencers/regenerate] failed:', err instanceof Error ? err.message : err)
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed' }, { status: 500 })
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request, { params })
+  } finally {
+    await credit.charge?.rollback()
   }
 }

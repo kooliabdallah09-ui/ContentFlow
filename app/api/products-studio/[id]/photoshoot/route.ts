@@ -14,7 +14,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { SMART } from '@/lib/ai-models'
 
 export const maxDuration = 300
@@ -65,7 +65,7 @@ Rules:
 - No people's faces (hands and out-of-focus silhouettes are fine) UNLESS the brief includes a recurring creator — then they appear candidly using the product as instructed. No text overlays, no watermarks, no props that steal focus.
 - Do not describe the product's own appearance — the image model receives its photos separately and must preserve packaging, labels and colours exactly.`
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePOST(credit: CreditHolder, request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const header = request.headers.get('Authorization')
     if (!header?.startsWith('Bearer ')) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -176,14 +176,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       }
     }
 
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (!credits || credits.balance < totalCost) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${totalCost}.` }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, totalCost)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     // Optional Scene fetch — mirrors the influencer photoshoot pattern.
     // Prefer the user's original reference photos (drift-free anchor to the
@@ -582,12 +577,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     const charged = CR[quality] * photos.length
-    const { newBalance, newPackCredits } = await deductCredits(
-      supabase, userId, charged, credits.balance, credits.pack_credits ?? 0,
-    )
-    await supabase.from('user_credits')
-      .update({ balance: newBalance, pack_credits: newPackCredits })
-      .eq('user_id', userId)
+    // Charged for every requested image up front; give back the ones that didn't render.
+    await credit.charge?.refund(totalCost - charged)
+    credit.charge?.commit()
     await supabase.from('user_studio_products')
       .update({ last_used_at: new Date().toISOString() })
       .eq('id', id)
@@ -601,5 +593,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   } catch (err) {
     console.error('[products-studio/photoshoot] failed:', err instanceof Error ? err.message : err)
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed' }, { status: 500 })
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request, { params })
+  } finally {
+    await credit.charge?.rollback()
   }
 }

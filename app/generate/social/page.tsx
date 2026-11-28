@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { CAROUSEL_SLIDE_CR, CAROUSEL_SLIDE_NB2_CR } from '@/lib/image-pricing'
 import { DriveConnectBanner } from '@/components/DriveConnectBanner'
 import { readPrefill } from '@/lib/calendar-prefill'
 import { getSupabase } from '@/lib/auth'
@@ -65,8 +66,6 @@ function detectSlideCount(text: string): number | null {
   return SLIDE_COUNTS[SLIDE_COUNTS.length - 1]
 }
 const CAPTION_COST = 5
-const CAROUSEL_CREDIT_PER_SLIDE = 5      // Nano Banana Pro
-const CAROUSEL_CREDIT_PER_SLIDE_NB2 = 3  // Nano Banana 2
 
 type ContentType = 'caption' | 'carousel'
 
@@ -345,7 +344,7 @@ export default function SocialPage() {
   // ── Derived ──
   const IMAGE_COST  = 3
   const includeImage = postType === 'image'
-  const carCost     = slideCount * (carModel === 'nb2' ? CAROUSEL_CREDIT_PER_SLIDE_NB2 : CAROUSEL_CREDIT_PER_SLIDE)
+  const carCost     = slideCount * (carModel === 'nb2' ? CAROUSEL_SLIDE_NB2_CR : CAROUSEL_SLIDE_CR)
   const isSquare    = false // Only Instagram now (4:5)
 
   // Caption text is free with every ad (3 per ad, enforced by the server), so only
@@ -842,7 +841,7 @@ export default function SocialPage() {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 28 }}>
         {([
           { id: 'caption',  label: 'Caption / Post', desc: 'Platform-native captions + hashtags', cost: 'Free with your ads' },
-          { id: 'carousel', label: 'Image Carousel',  desc: 'AI-generated image per slide',        cost: `${CAROUSEL_CREDIT_PER_SLIDE} cr / slide` },
+          { id: 'carousel', label: 'Image Carousel',  desc: 'AI-generated image per slide',        cost: `${CAROUSEL_SLIDE_CR} cr / slide` },
         ] as const).map(ct => {
           const active = contentType === ct.id
           return (
@@ -1226,8 +1225,8 @@ export default function SocialPage() {
               </label>
               <div style={{ display: 'flex', gap: 8 }}>
                 {([
-                  ['pro', 'Nano Banana Pro', `best quality · ${CAROUSEL_CREDIT_PER_SLIDE} cr/slide`],
-                  ['nb2', 'Nano Banana 2', `cheaper · ${CAROUSEL_CREDIT_PER_SLIDE_NB2} cr/slide · not as accurate, can make mistakes`],
+                  ['pro', 'Nano Banana Pro', `best quality · ${CAROUSEL_SLIDE_CR} cr/slide`],
+                  ['nb2', 'Nano Banana 2', `cheaper · ${CAROUSEL_SLIDE_NB2_CR} cr/slide · not as accurate, can make mistakes`],
                 ] as const).map(([id, label, note]) => {
                   const active = carModel === id
                   return (
@@ -1375,7 +1374,7 @@ export default function SocialPage() {
             </button>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--ink-mute)', paddingTop: 6, borderTop: '1px solid var(--border-soft)' }}>
-              <span>{carCost} credits · {slideCount} slides × {CAROUSEL_CREDIT_PER_SLIDE} cr each</span>
+              <span>{carCost} credits · {slideCount} slides × {CAROUSEL_SLIDE_CR} cr each</span>
               <span>Balance: <strong style={{ color: balance >= carCost ? 'var(--good)' : 'var(--danger)' }}>{balance}</strong></span>
             </div>
           </div>

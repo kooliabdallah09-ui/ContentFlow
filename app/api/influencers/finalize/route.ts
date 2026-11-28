@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateCharacterSheet } from '@/lib/character-sheet'
 import { canAccessInfluencerStudio } from '@/lib/pov-access'
+import { claimPortraitSheet } from '@/lib/unpaid-renders'
 
 export const maxDuration = 300
 
@@ -139,18 +140,26 @@ export async function POST(request: NextRequest) {
       const filtered = loaded.filter((x): x is { base64: string; mimeType: string } => !!x)
       if (filtered.length) userReferenceImages = filtered
     }
-    try {
-      const sheetUrl = await generateCharacterSheet({
-        supabase, userId,
-        influencerId: influencer.id,
-        appearancePrompt: influencer.appearance_prompt,
-        portraitUrl: chosenUrl,
-        model,
-        userReferenceImages,
-      })
-      influencer.character_sheet_url = sheetUrl
-    } catch (sheetErr) {
-      console.warn('[influencers/finalize] character sheet failed:', sheetErr instanceof Error ? sheetErr.message : sheetErr)
+    // The sheet is included in the portrait's price, once. Calling this route
+    // again, or with another image, saves the creator without a free sheet.
+    const claim = await claimPortraitSheet(userData.user, pathFromPublicUrl(chosenUrl) ?? '')
+    if (!claim.ok) {
+      console.warn('[influencers/finalize] no sheet:', claim.error)
+    } else {
+      try {
+        const sheetUrl = await generateCharacterSheet({
+          supabase, userId,
+          influencerId: influencer.id,
+          appearancePrompt: influencer.appearance_prompt,
+          portraitUrl: chosenUrl,
+          model,
+          userReferenceImages,
+        })
+        influencer.character_sheet_url = sheetUrl
+      } catch (sheetErr) {
+        await claim.cancel()
+        console.warn('[influencers/finalize] character sheet failed:', sheetErr instanceof Error ? sheetErr.message : sheetErr)
+      }
     }
 
     // 3) Best-effort cleanup of the unused candidate uploads so we're not

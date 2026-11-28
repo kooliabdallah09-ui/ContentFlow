@@ -1,11 +1,11 @@
 import { generateImage } from '@/lib/flux-pro'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 
 const CREDIT_COST = 3
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -44,22 +44,15 @@ export async function POST(request: NextRequest) {
 
     const size = sizeMap[platform] || '1024x1024'
 
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    const balance = credits?.balance ?? 0
-    const packCredits = credits?.pack_credits ?? 0
-    if (balance < CREDIT_COST) {
-      return NextResponse.json({ error: 'Insufficient credits' }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, CREDIT_COST)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     try {
       const result = await generateImage(imagePrompt, size, 1)
       const imageUrl = result.imageUrls[0]
 
-      await deductCredits(supabase, userId, CREDIT_COST, balance, packCredits)
+      credit.charge?.commit()
 
       await supabase.from('ugc_content').insert([{
         user_id: userId,
@@ -160,4 +153,14 @@ Visual Elements:
 - Avoid: Text-heavy design, cluttered layout, watermarks
 
 Make it ready to post immediately on ${platform}. The image should enhance the post's message and grab attention in the user's feed.`
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
+  }
 }

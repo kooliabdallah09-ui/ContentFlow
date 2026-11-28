@@ -444,6 +444,7 @@ export function UGCBuilderV2({ onGenerate, isLoading, creditBalance }: UGCBuilde
           formatKey: state.formatKey,
           videoDirection: enrichedDirection || undefined,
           sceneId: state.sceneId,
+          engine: state.engine,
         }),
       })
       const framesData = await framesRes.json().catch(() => ({}))

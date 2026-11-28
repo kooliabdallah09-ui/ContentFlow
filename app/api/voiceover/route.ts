@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { generateSpeech } from '@/lib/tts'
 
 // POST { text, voiceId, language?, speed? } → { audioUrl, creditDeducted, newBalance }
@@ -15,7 +15,7 @@ function calcCreditCost(text: string): number {
   return Math.max(MIN_CREDITS, Math.ceil(text.length / CHAR_BLOCK))
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(credit: CreditHolder, req: NextRequest) {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -49,18 +49,9 @@ export async function POST(req: NextRequest) {
 
     const CREDIT_COST = calcCreditCost(text)
 
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .single()
-
-    if (!credits || credits.balance < CREDIT_COST) {
-      return NextResponse.json(
-        { error: `Insufficient credits. Need ${CREDIT_COST}, have ${credits?.balance ?? 0}` },
-        { status: 400 },
-      )
-    }
+    const charge = await chargeCredits(supabase, userId, CREDIT_COST)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     const audioBuf = await generateSpeech(text, voiceId, { speed })
 
@@ -74,7 +65,8 @@ export async function POST(req: NextRequest) {
 
     const { data: { publicUrl: audioUrl } } = supabase.storage.from('ugc-assets').getPublicUrl(filename)
 
-    const { newBalance } = await deductCredits(supabase, userId, CREDIT_COST, credits.balance, credits.pack_credits)
+    credit.charge?.commit()
+    const newBalance = credit.charge?.newBalance ?? 0
     await supabase.from('credit_transactions').insert({
       user_id: userId,
       amount: CREDIT_COST,
@@ -90,5 +82,15 @@ export async function POST(req: NextRequest) {
       { error: err instanceof Error ? err.message : 'Generation failed' },
       { status: 500 },
     )
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(req: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, req)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

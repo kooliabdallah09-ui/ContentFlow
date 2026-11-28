@@ -5,6 +5,7 @@ import { loadBrandContext, formatBrandPrompt } from '@/lib/brand-context'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { generateVoice } from '@/lib/elevenlabs'
 import { deductCredits } from '@/lib/deduct-credits'
+import { NB_PRO_IMAGE_CR, CAROUSEL_SLIDE_CR } from '@/lib/image-pricing'
 
 export const maxDuration = 300
 
@@ -404,10 +405,10 @@ Skip clarification ONLY when the user has given an explicit number AND a clear f
               await supabase.storage.from('ugc-assets').upload(fileName, Buffer.from(result.imageBase64, 'base64'), { contentType: result.mimeType, upsert: false })
               const { data: urlData } = supabase.storage.from('ugc-assets').getPublicUrl(fileName)
 
-              const d1 = await deductCredits(supabase, user.id, 5, balance, packCredits)
+              const d1 = await deductCredits(supabase, user.id, NB_PRO_IMAGE_CR, balance, packCredits)
               balance = d1.newBalance; packCredits = d1.newPackCredits
 
-              canvasItems.push({ kind: 'image', id: nanoid(), url: urlData.publicUrl, prompt, ratio, credits: 5 })
+              canvasItems.push({ kind: 'image', id: nanoid(), url: urlData.publicUrl, prompt, ratio, credits: NB_PRO_IMAGE_CR })
               send({ type: 'step', label, icon: 'image', status: 'done' })
               return { type: 'tool_result', tool_use_id: toolUse.id, content: 'Image generated and added to canvas.' }
 
@@ -418,7 +419,7 @@ Skip clarification ONLY when the user has given an explicit number AND a clear f
               const slideCount = Math.max(3, Math.min(8, Number(input.slideCount ?? 5)))
               const tone = String(input.tone ?? 'bold')
               const searchContext = input.search_context ? String(input.search_context) : ''
-              const totalCost = slideCount * 5
+              const totalCost = slideCount * CAROUSEL_SLIDE_CR
 
               send({ type: 'step', label: `Planning ${slideCount} slides…`, icon: 'image', status: 'active' })
 

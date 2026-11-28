@@ -1,11 +1,11 @@
 import { generateEmailSequence } from '@/lib/claude'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 
 const CREDIT_PER_EMAIL = 3
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -37,19 +37,12 @@ export async function POST(request: NextRequest) {
     const count = Math.max(1, Math.min(20, Number(emailCount) || 1))
     const totalCost = count * CREDIT_PER_EMAIL
 
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    const balance = credits?.balance ?? 0
-    const packCredits = credits?.pack_credits ?? 0
-    if (balance < totalCost) {
-      return NextResponse.json({ error: 'Insufficient credits' }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, totalCost)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     const result = await generateEmailSequence(sequenceType, product, audience, count)
-    await deductCredits(supabase, userId, totalCost, balance, packCredits)
+    credit.charge?.commit()
 
     await supabase.from('ugc_content').insert([{
       user_id: userId,
@@ -67,5 +60,15 @@ export async function POST(request: NextRequest) {
       { error: error instanceof Error ? error.message : 'Generation failed' },
       { status: 500 }
     )
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

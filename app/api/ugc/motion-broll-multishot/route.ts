@@ -22,7 +22,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import sharp from 'sharp'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { submitSeedanceJob } from '@/lib/seedance'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { getCampaignFormat } from '@/lib/campaign-formats'
@@ -32,7 +32,7 @@ import { DEFAULT_DURATION, DURATION_OPTIONS, DURATION_CONFIGS, type UGCDuration 
 
 export const maxDuration = 300
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const authHeader = request.headers.get('Authorization')
     if (!authHeader?.startsWith('Bearer ')) {
@@ -97,14 +97,9 @@ export async function POST(request: NextRequest) {
     // each shot rather than the 4-up picker the other frame endpoints use.
     const totalCost = shots.reduce((sum, s) => sum + ugcPackageCost(s.durationSec, resolution, engine, 1), 0)
 
-    const { data: userCredits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (!userCredits || userCredits.balance < totalCost) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${totalCost}, have ${userCredits?.balance ?? 0}` }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, totalCost)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     const safeProductName = String(productName || 'the product').trim() || 'the product'
     const safeProductDescription = String(productDescription || '').trim()
@@ -292,7 +287,8 @@ Render in ${aspect.nanoBananaRatio} aspect ratio.${directionBlock}`
       status: 'generating',
     })
 
-    const { newBalance } = await deductCredits(supabase, userId, totalCost, userCredits.balance, userCredits.pack_credits)
+    credit.charge?.commit()
+    const newBalance = credit.charge?.newBalance ?? 0
     await supabase.from('credit_transactions').insert({
       user_id: userId,
       amount: totalCost,
@@ -316,5 +312,15 @@ Render in ${aspect.nanoBananaRatio} aspect ratio.${directionBlock}`
       { error: err instanceof Error ? err.message : 'Motion-broll multishot failed' },
       { status: 500 },
     )
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

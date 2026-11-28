@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { FAST } from '@/lib/ai-models'
 
 export const maxDuration = 45
@@ -22,21 +22,15 @@ async function authUser(request: NextRequest): Promise<string | null> {
   return data.user?.id ?? null
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const userId = await authUser(request)
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const supabase = supa()
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-
-    if (!credits || credits.balance < CONTENT_CR) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${CONTENT_CR}.` }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, CONTENT_CR)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     const body = await request.json()
     const brandName = typeof body.brandName === 'string' ? body.brandName.trim() : 'The Brand'
@@ -103,11 +97,21 @@ Output ONLY valid JSON:
     const jsonStr = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
     const parsed = JSON.parse(jsonStr)
 
-    await deductCredits(supabase, userId, CONTENT_CR, credits.balance, credits.pack_credits ?? 0)
+    credit.charge?.commit()
 
     return NextResponse.json({ ...parsed, creditsCharged: CONTENT_CR })
   } catch (err) {
     console.error('[brand-launch/content]', err)
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed' }, { status: 500 })
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useCallback } from 'react'
+import { CAROUSEL_SLIDE_CR } from '@/lib/image-pricing'
 import { getSupabase } from '@/lib/auth'
 import { useCredits } from '@/lib/useCredits'
 import { Loader2, Download, ChevronLeft, ChevronRight, Image as ImageIcon, X } from 'lucide-react'
@@ -21,7 +22,6 @@ const TONES = [
 
 const SLIDE_COUNTS = [3, 5, 7, 10]
 
-const CREDIT_PER_SLIDE = 5
 
 interface Slide {
   headline: string
@@ -68,7 +68,7 @@ export default function CarouselGeneratorPage() {
   const { balance: rawBalance, refresh: refreshCredits } = useCredits()
   const balance = rawBalance ?? 0
 
-  const totalCost = slideCount * CREDIT_PER_SLIDE
+  const totalCost = slideCount * CAROUSEL_SLIDE_CR
   const canGenerate = topic.trim().length >= 3 && balance >= totalCost && !loading
 
   // Instagram: 4:5 (portrait), LinkedIn: 1:1 (square)
@@ -407,7 +407,7 @@ export default function CarouselGeneratorPage() {
             fontSize: 12, color: 'var(--ink-mute)',
             paddingTop: 6, borderTop: '1px solid var(--border-soft)',
           }}>
-            <span>{totalCost} credits · {slideCount} slides × {CREDIT_PER_SLIDE} cr each</span>
+            <span>{totalCost} credits · {slideCount} slides × {CAROUSEL_SLIDE_CR} cr each</span>
             <span>Balance: <strong style={{ color: balance >= totalCost ? 'var(--good)' : 'var(--danger)' }}>{balance}</strong></span>
           </div>
         </div>

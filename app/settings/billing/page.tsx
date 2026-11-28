@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { CAROUSEL_SLIDE_CR, CAROUSEL_SLIDE_NB2_CR } from '@/lib/image-pricing'
 import { getSupabase } from '@/lib/auth'
 
 import { isAdminEmail } from '@/lib/pov-access'
@@ -647,7 +648,7 @@ const _SD_PER_S_480P  = (480  * 854   * 24) / 1024 / 1_000_000 * 5.5  // ~$0.052
 const _SD_PER_S_720P  = (720  * 1280  * 24) / 1024 / 1_000_000 * 7    // $0.1512/s
 const _SD_PER_S_1080P = (1080 * 1920  * 24) / 1024 / 1_000_000 * 7.7  // $0.3742/s
 const _SD_PER_S_4K    = (2160 * 3840  * 24) / 1024 / 1_000_000 * 4.0  // $0.7776/s
-const _NBPRO_USD      = 0.075
+const _NBPRO_USD      = 0.134
 const _CLAUDE_USD     = 0.010
 const _MARKUP         = 1.4
 const _CR_VALUE       = 0.025
@@ -719,12 +720,12 @@ const CONTENT_TYPES: ContentType[] = [
   },
   {
     key: 'carousel', label: 'Carousel', sub: 'AI slides · per carousel', color: '#EC4899',
-    crBase: 30,
+    crBase: 6 * CAROUSEL_SLIDE_CR,
     opts: [
       { key: 'slides', choices: ['4', '6', '8', '10'], default: '6' },
       { key: 'model', choices: ['Budget (NB2)', 'Standard (NBPro)'], default: 'Standard (NBPro)' },
     ],
-    crMod: (s) => (parseInt(s.slides) || 6) * (s.model === 'Budget (NB2)' ? 3 : 5),
+    crMod: (s) => (parseInt(s.slides) || 6) * (s.model === 'Budget (NB2)' ? CAROUSEL_SLIDE_NB2_CR : CAROUSEL_SLIDE_CR),
   },
 ]
 

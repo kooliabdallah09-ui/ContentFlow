@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
+import { settleStartingFrames } from '@/lib/unpaid-renders'
 import { submitSeedanceJob } from '@/lib/seedance'
 import { getCampaignFormat } from '@/lib/campaign-formats'
 import { buildMotionBrollSeedancePrompt } from '@/lib/motion-broll-prompt'
@@ -20,7 +21,7 @@ export const maxDuration = 60
 // frame and submits Seedance with a per-format motion prompt — no
 // character direction, no dialogue. Credits deducted via the shared
 // ugcPackageCost formula so cost parity with /api/ugc/animate is exact.
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const authHeader = request.headers.get('Authorization')
     if (!authHeader?.startsWith('Bearer ')) {
@@ -86,14 +87,9 @@ export async function POST(request: NextRequest) {
     // parity with /api/ugc/animate so credit UX doesn't drift by format.
     const totalCost = ugcPackageCost(duration, resolution, engine)
 
-    const { data: userCredits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (!userCredits || userCredits.balance < totalCost) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${totalCost}, have ${userCredits?.balance ?? 0}` }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, totalCost)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     const safeProductName = String(productName || 'the product').trim() || 'the product'
     const safeProductDescription = String(productDescription || '').trim()
@@ -232,7 +228,9 @@ Output only the final Seedance 2.0 prompt, ready to paste directly into the vide
       status: 'generating',
     })
 
-    const { newBalance } = await deductCredits(supabase, userId, totalCost, userCredits.balance, userCredits.pack_credits)
+    credit.charge?.commit()
+    const newBalance = credit.charge?.newBalance ?? 0
+    await settleStartingFrames(userId)
     await supabase.from('credit_transactions').insert({
       user_id: userId,
       amount: totalCost,
@@ -255,5 +253,15 @@ Output only the final Seedance 2.0 prompt, ready to paste directly into the vide
       { error: err instanceof Error ? err.message : 'Motion-broll animate failed' },
       { status: 500 },
     )
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

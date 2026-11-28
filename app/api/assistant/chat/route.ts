@@ -3,7 +3,8 @@ import { findAgent } from '@/lib/chat-agents'
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits } from '@/lib/deduct-credits'
+import { NB_PRO_IMAGE_CR } from '@/lib/image-pricing'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { loadBrandContext, formatBrandPrompt } from '@/lib/brand-context'
 import { FAST } from '@/lib/ai-models'
@@ -98,7 +99,7 @@ const TOOL_DEFS: Record<string, Anthropic.Tool> = {
   },
   generate_image: {
     name: 'generate_image',
-    description: 'Generate an image with Nano Banana 2 and render it inline in the chat. Use this when the user asks to "generate", "make", "create" an image, photo, picture, or scene. Costs 5 credits.',
+    description: 'Generate an image with Nano Banana Pro and render it inline in the chat. Use this when the user asks to "generate", "make", "create" an image, photo, picture, or scene. Costs ' + NB_PRO_IMAGE_CR + ' credits.',
     input_schema: {
       type: 'object',
       properties: {
@@ -146,13 +147,6 @@ function toolsFor(agentId: string): Anthropic.Tool[] {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function runTool(name: string, input: any, userId: string): Promise<ChatResult> {
   const supabase = supa()
-  const { data: credits } = await supabase
-    .from('user_credits')
-    .select('balance, pack_credits')
-    .eq('user_id', userId)
-    .maybeSingle()
-  const balance = credits?.balance ?? 0
-  const packCredits = credits?.pack_credits ?? 0
 
   if (name === 'switch_agent') {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -179,11 +173,11 @@ async function runTool(name: string, input: any, userId: string): Promise<ChatRe
   }
 
   if (name === 'generate_image') {
-    const CREDIT_COST = 5
-    if (balance < CREDIT_COST) return { kind: 'error', message: `Not enough credits (need ${CREDIT_COST}, have ${balance})` }
-
+    const CREDIT_COST = NB_PRO_IMAGE_CR
     const prompt = String(input.prompt ?? '').trim().slice(0, 2000)
     if (!prompt) return { kind: 'error', message: 'Missing prompt' }
+    const charge = await chargeCredits(supabase, userId, CREDIT_COST)
+    if (!charge.ok) return { kind: 'error', message: `Not enough credits (need ${CREDIT_COST}, have ${charge.balance})` }
 
     try {
       const result = await generateNanoBananaImage(prompt, {
@@ -195,7 +189,7 @@ async function runTool(name: string, input: any, userId: string): Promise<ChatRe
       await supabase.storage.from('ugc-assets').upload(filename, buf, { contentType: 'image/png', upsert: false })
       const { data: pub } = supabase.storage.from('ugc-assets').getPublicUrl(filename)
 
-      await deductCredits(supabase, userId, CREDIT_COST, balance, packCredits)
+      charge.commit()
       await supabase.from('ugc_content').insert({
         user_id: userId,
         content_type: 'image',
@@ -207,15 +201,17 @@ async function runTool(name: string, input: any, userId: string): Promise<ChatRe
       return { kind: 'image', url: pub.publicUrl, prompt, credits: CREDIT_COST }
     } catch (err) {
       return { kind: 'error', message: err instanceof Error ? err.message : 'Image generation failed' }
+    } finally {
+      await charge.rollback()
     }
   }
 
   if (name === 'generate_social_captions') {
     const CREDIT_COST = 5
-    if (balance < CREDIT_COST) return { kind: 'error', message: `Not enough credits (need ${CREDIT_COST}, have ${balance})` }
-
     const topic = String(input.topic ?? '').trim().slice(0, 2000)
     if (!topic) return { kind: 'error', message: 'Missing topic' }
+    const charge = await chargeCredits(supabase, userId, CREDIT_COST)
+    if (!charge.ok) return { kind: 'error', message: `Not enough credits (need ${CREDIT_COST}, have ${charge.balance})` }
 
     const platforms: string[] = Array.isArray(input.platforms) && input.platforms.length
       ? input.platforms
@@ -250,7 +246,7 @@ Return ONLY valid JSON: { ${platforms.map(p => `"${p}": "post"`).join(', ')} }`,
       const cleaned = raw.replace(/^```json?\n?/, '').replace(/\n?```$/, '')
       const posts = JSON.parse(cleaned) as Record<string, string>
 
-      await deductCredits(supabase, userId, CREDIT_COST, balance, packCredits)
+      charge.commit()
       await supabase.from('ugc_content').insert({
         user_id: userId,
         content_type: 'social',
@@ -261,6 +257,8 @@ Return ONLY valid JSON: { ${platforms.map(p => `"${p}": "post"`).join(', ')} }`,
       return { kind: 'social', posts, topic, credits: CREDIT_COST }
     } catch (err) {
       return { kind: 'error', message: err instanceof Error ? err.message : 'Caption generation failed' }
+    } finally {
+      await charge.rollback()
     }
   }
 

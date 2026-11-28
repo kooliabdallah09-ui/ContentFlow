@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { buildCharacterPrompt, type CharacterProfile } from '@/lib/character'
+import { isAdminEmail } from '@/lib/pov-access'
 
 // Admin-only — generates a single actor portrait via Nano Banana Pro for the
-// /admin/actors studio page. Auth-gated to any logged-in user (this is a
-// local-tooling helper, not a public endpoint). Returns base64 + a portrait
+// /admin/actors studio page. Admin accounts only: the image is not charged.
+// Returns base64 + a portrait
 // prompt preview so the UI can show what was sent to the model.
 export const maxDuration = 60
 
@@ -26,6 +27,9 @@ export async function POST(req: NextRequest) {
     const { data: userData, error } = await supabase.auth.getUser(authHeader.slice(7))
     if (error || !userData?.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+    if (!isAdminEmail(userData.user.email)) {
+      return NextResponse.json({ error: 'Admins only' }, { status: 403 })
     }
 
     const body = await req.json()

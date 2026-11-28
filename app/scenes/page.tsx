@@ -7,6 +7,7 @@
 // place; downstream shoots use it as a location anchor.
 
 import { useEffect, useState, type CSSProperties } from 'react'
+import { SCENE_CREATE_CR, SCENE_CREATE_NB2_CR } from '@/lib/image-pricing'
 import { getSupabase } from '@/lib/auth'
 import { showError, showSuccess } from '@/lib/notifications'
 import { compressImageFile, type CompressedImage } from '@/lib/image-compress'
@@ -219,8 +220,8 @@ export default function ScenesStudio() {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 6 }}>
-              <button onClick={() => setCreateModel('nb2')} style={chip(createModel === 'nb2')}>NB2 · 4 cr</button>
-              <button onClick={() => setCreateModel('pro')} style={chip(createModel === 'pro')}>NB Pro · 6 cr</button>
+              <button onClick={() => setCreateModel('nb2')} style={chip(createModel === 'nb2')}>NB2 · {SCENE_CREATE_NB2_CR} cr</button>
+              <button onClick={() => setCreateModel('pro')} style={chip(createModel === 'pro')}>NB Pro · {SCENE_CREATE_CR} cr</button>
             </div>
             <button
               onClick={create}

@@ -16,14 +16,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { SMART } from '@/lib/ai-models'
+import { SCENE_CREATE_CR, SCENE_CREATE_NB2_CR } from '@/lib/image-pricing'
 
 export const maxDuration = 120
 
 // Sonnet brief + one NB Pro 2K hero render — roughly $0.14 raw × 1.4 markup.
-export const SCENE_CREATE_CR = 6
-export const SCENE_CREATE_NB2_CR = 4
 
 function supa() {
   return createClient(
@@ -73,7 +72,7 @@ Rules:
 - Choose materials, lighting, and palette that are internally consistent — an amber-lit café doesn't also have cold fluorescent overheads.
 - \`scene_prompt\` must render as an EMPTY scene ready to be populated later — no models, mannequins, characters, or hero products.`
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const auth = await authed(request)
     if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -94,14 +93,9 @@ export async function POST(request: NextRequest) {
     const supabase = supa()
 
     const cost = model === 'nb2' ? SCENE_CREATE_NB2_CR : SCENE_CREATE_CR
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', auth.userId)
-      .maybeSingle()
-    if (!credits || credits.balance < cost) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${cost}.` }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, auth.userId, cost)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     // 1) Sonnet writes the scene brief. When references are provided we let
     // it look at them so the prompt describes THIS place, not a generic idea.
@@ -185,14 +179,21 @@ export async function POST(request: NextRequest) {
     if (insErr) throw insErr
 
     // 5) Charge.
-    const { newBalance, newPackCredits } = await deductCredits(
-      supabase, auth.userId, cost, credits.balance, credits.pack_credits ?? 0,
-    )
-    await supabase.from('user_credits').update({ balance: newBalance, pack_credits: newPackCredits }).eq('user_id', auth.userId)
+    credit.charge?.commit()
 
     return NextResponse.json({ scene, creditsCharged: cost })
   } catch (err) {
     console.error('[scenes/create] failed:', err instanceof Error ? err.message : err)
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed' }, { status: 500 })
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

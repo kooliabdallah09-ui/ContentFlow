@@ -1,6 +1,6 @@
 // Per-slide retry endpoint. Takes ONE slide's spec (headline/body/cta/imagePrompt)
 // + the same refs the parent carousel call used, and regenerates that single
-// slide's image. Charges only that slide's credits (5cr Pro, 3cr NB2). If it
+// slide's image. Charges only that slide's credits (see lib/image-pricing.ts). If it
 // still fails after an internal retry, the user is refunded automatically.
 //
 // The main /carousel endpoint already returns each slide's imagePrompt, so the
@@ -8,15 +8,14 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
+import { CAROUSEL_SLIDE_CR, CAROUSEL_SLIDE_NB2_CR } from '@/lib/image-pricing'
 
 export const maxDuration = 120
 
-const CREDIT_PER_SLIDE = 5
-const CREDIT_PER_SLIDE_NB2 = 3
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!supabaseUrl || !supabaseKey) {
@@ -54,39 +53,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Slide is missing imagePrompt — cannot retry' }, { status: 400 })
   }
 
-  const cost = model === 'nb2' ? CREDIT_PER_SLIDE_NB2 : CREDIT_PER_SLIDE
+  const cost = model === 'nb2' ? CAROUSEL_SLIDE_NB2_CR : CAROUSEL_SLIDE_CR
 
   // ── Credit check + deduct ─────────────────────────────────────────
-  let balance = 0
-  let packCredits = 0
-  {
-    const withPack = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (withPack.data) {
-      balance = withPack.data.balance ?? 0
-      packCredits = withPack.data.pack_credits ?? 0
-    }
-  }
-  if (balance < cost) {
-    return NextResponse.json({ error: 'Insufficient credits' }, { status: 402 })
-  }
-  await deductCredits(supabase, userId, cost, balance, packCredits)
+  const charge = await chargeCredits(supabase, userId, cost)
+  if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+  credit.charge = charge
   const refundIfNeeded = async (reason: string) => {
+    await charge.rollback()
     try {
-      const { data: cur } = await supabase.from('user_credits').select('balance, pack_credits').eq('user_id', userId).maybeSingle()
-      if (cur) {
-        await supabase.from('user_credits')
-          .update({ balance: (cur.balance ?? 0) + cost, updated_at: new Date().toISOString() })
-          .eq('user_id', userId)
-        await supabase.from('credit_transactions').insert({
-          user_id: userId, amount: cost, transaction_type: 'refund',
-          content_type: 'carousel', description: `Refund — slide retry failed (${reason})`,
-        })
-      }
-    } catch (e) { console.error('[carousel-slide] refund failed:', e) }
+      await supabase.from('credit_transactions').insert({
+        user_id: userId, amount: cost, transaction_type: 'refund',
+        content_type: 'carousel', description: `Refund — slide retry failed (${reason})`,
+      })
+    } catch (e) { console.error('[carousel-slide] refund log failed:', e) }
   }
 
   // ── Resolve refs (product + influencer identity photos) ────────────
@@ -192,6 +172,7 @@ export async function POST(request: NextRequest) {
     return /no objects?|background only|backdrop only|blank canvas|text overlay|for text (?:only|compositing)|text-only|plain (?:dark|light|black|white)\s+(?:background|backdrop)/.test(t)
   }
   const textHeavy = !!slide.textHeavy || detectTextHeavy(perSlideIll)
+  charge.commit()
 
   return NextResponse.json({
     imageBase64: result.imageBase64,
@@ -199,4 +180,14 @@ export async function POST(request: NextRequest) {
     textHeavy,
     creditsUsed: cost,
   })
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
+  }
 }

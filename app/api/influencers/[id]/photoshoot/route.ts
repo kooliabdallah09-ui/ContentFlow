@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { canAccessInfluencerStudio } from '@/lib/pov-access'
 
 export const maxDuration = 300
@@ -43,7 +43,7 @@ function isSelfieIntent(scene: string): boolean {
   return /(^|\s)(a\s+)?(selfie|portrait|headshot|close-?up|mirror shot|profile shot|posed shot|looking (at|into) (the )?camera)(\s|$|,|\.)/.test(s)
 }
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function handlePOST(credit: CreditHolder, request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const header = request.headers.get('Authorization')
     if (!header?.startsWith('Bearer ')) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -119,14 +119,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     const totalCost = crPerImage * count
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (!credits || credits.balance < totalCost) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${totalCost}.` }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, totalCost)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     // Identity references — order by identity fidelity strength:
     //   1. User's ORIGINAL uploaded photos (up to 3) — the ground truth. NB
@@ -357,12 +352,9 @@ The output is the photograph itself, full-bleed. Absolutely NO camera interface 
 
     // Charge only for the photos that succeeded.
     const charged = crPerImage * photos.length
-    const { newBalance, newPackCredits } = await deductCredits(
-      supabase, userId, charged, credits.balance, credits.pack_credits ?? 0,
-    )
-    await supabase.from('user_credits')
-      .update({ balance: newBalance, pack_credits: newPackCredits })
-      .eq('user_id', userId)
+    // Charged for every requested image up front; give back the ones that didn't render.
+    await credit.charge?.refund(totalCost - charged)
+    credit.charge?.commit()
     await supabase.from('user_influencers')
       .update({ last_used_at: new Date().toISOString() })
       .eq('id', id)
@@ -372,5 +364,15 @@ The output is the photograph itself, full-bleed. Absolutely NO camera interface 
   } catch (err) {
     console.error('[influencers/photoshoot] failed:', err instanceof Error ? err.message : err)
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed' }, { status: 500 })
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request, { params })
+  } finally {
+    await credit.charge?.rollback()
   }
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { loadBrandContext, formatBrandPrompt } from '@/lib/brand-context'
 import { FAST } from '@/lib/ai-models'
 
@@ -18,7 +18,7 @@ const PLATFORM_GUIDES: Record<string, string> = {
   twitter:   'X/Twitter post (max 280 chars). One sharp, quotable sentence. No hashtags unless they fit naturally within the limit.',
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!supabaseUrl || !supabaseKey) {
@@ -65,32 +65,10 @@ export async function POST(request: NextRequest) {
   const isFree = freeAllowance > (freeUsed ?? 0)
   const cost = isFree ? 0 : CREDIT_COST
 
-  let balance = 0
-  let packCredits = 0
-  {
-    const withPack = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (withPack.data) {
-      balance = withPack.data.balance ?? 0
-      packCredits = withPack.data.pack_credits ?? 0
-    } else {
-      const fallback = await supabase
-        .from('user_credits')
-        .select('balance')
-        .eq('user_id', userId)
-        .maybeSingle()
-      balance = fallback.data?.balance ?? 0
-    }
-  }
-
   if (!isFree) {
-    if (balance < CREDIT_COST) {
-      return NextResponse.json({ error: 'Insufficient credits' }, { status: 402 })
-    }
-    await deductCredits(supabase, userId, CREDIT_COST, balance, packCredits)
+    const charge = await chargeCredits(supabase, userId, CREDIT_COST)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
   }
 
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
@@ -141,6 +119,8 @@ Return ONLY valid JSON (no markdown fences):
     return NextResponse.json({ error: 'Failed to parse AI response' }, { status: 500 })
   }
 
+  credit.charge?.commit()
+
   const { data: saved } = await supabase.from('ugc_content').insert([{
     user_id: userId,
     content_type: 'social',
@@ -163,4 +143,14 @@ Return ONLY valid JSON (no markdown fences):
     free: isFree,
     freeLeft: isFree ? freeAllowance - (freeUsed ?? 0) - 1 : 0,
   })
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
+  }
 }

@@ -1,4 +1,4 @@
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { submitSeedanceJob } from '@/lib/seedance'
 import { generateTextToImage } from '@/lib/nanobanana'
 import { createClient } from '@supabase/supabase-js'
@@ -97,7 +97,7 @@ async function compositeReferenceImages(
     .toBuffer()
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -221,18 +221,9 @@ OUTPUT: return ONLY valid JSON, no markdown:
     }
 
     const totalCost = getCost(model, duration, resolution, withAudio, hyperMotion)
-    const { data: userCredits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .single()
-
-    if (!userCredits || userCredits.balance < totalCost) {
-      return NextResponse.json(
-        { error: `Insufficient credits. Need ${totalCost}, have ${userCredits?.balance ?? 0}` },
-        { status: 400 },
-      )
-    }
+    const charge = await chargeCredits(supabase, userId, totalCost)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     // Seedance 2.0 — image-to-video. If a reference image is provided we
     // upload it and use image-to-video mode; else falls back to text-to-video.
@@ -337,7 +328,8 @@ OUTPUT: return ONLY valid JSON, no markdown:
       status: 'processing',
     }).select('id').single()
 
-    const { newBalance } = await deductCredits(supabase, userId, totalCost, userCredits.balance, userCredits.pack_credits)
+    credit.charge?.commit()
+    const newBalance = credit.charge?.newBalance ?? 0
     await supabase.from('credit_transactions').insert({
       user_id: userId,
       amount: totalCost,
@@ -360,5 +352,15 @@ OUTPUT: return ONLY valid JSON, no markdown:
       { error: error instanceof Error ? error.message : 'Video generation failed' },
       { status: 500 },
     )
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

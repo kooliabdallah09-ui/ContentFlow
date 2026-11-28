@@ -5,7 +5,7 @@ import { CAMPAIGN_FORMATS, CAMPAIGN_FORMAT_KEYS, getCampaignFormat } from '@/lib
 import { loadBrandContext } from '@/lib/brand-context'
 import { analyzeInspiration } from '@/lib/inspiration-fetch'
 import { autoDiscoverTrendSources, formatSourcesForPrompt } from '@/lib/trends/web-search'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 
 export const maxDuration = 300
 
@@ -70,7 +70,7 @@ function salvagePartialJson(raw: string): { shots: PlannedShot[]; research_summa
   return JSON.parse(trimmed) as { shots: PlannedShot[]; research_summary?: string }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   // Hoisted so the outer catch can still refund if Sonnet / trend fetch throws.
   let refundOnCrash: ((reason: string) => Promise<void>) | null = null
   try {
@@ -108,15 +108,9 @@ export async function POST(request: NextRequest) {
     // Do this BEFORE any expensive work (Sonnet, trend search, page fetches)
     // so failures happen on the cheap path. Refund inside catch blocks below
     // if anything downstream of the deduction fails.
-    const { data: userCredits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .single()
-    if (!userCredits || userCredits.balance < PLAN_COST) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${PLAN_COST} to plan a campaign.` }, { status: 402 })
-    }
-    await deductCredits(supabase, userId, PLAN_COST, userCredits.balance, userCredits.pack_credits ?? 0)
+    const charge = await chargeCredits(supabase, userId, PLAN_COST)
+    if (!charge.ok) return NextResponse.json({ error: `Insufficient credits. Need ${PLAN_COST} to plan a campaign.` }, { status: 402 })
+    credit.charge = charge
     await supabase.from('credit_transactions').insert({
       user_id: userId,
       amount: PLAN_COST,
@@ -124,15 +118,11 @@ export async function POST(request: NextRequest) {
       content_type: 'campaign_plan',
       description: `Campaign plan: ${name.trim().slice(0, 80)}`,
     })
-    const preBalance = userCredits.balance
-    const prePack = userCredits.pack_credits ?? 0
     let planCharged = true
     const refundIfCharged = async (reason: string) => {
       if (!planCharged) return
       planCharged = false
-      await supabase.from('user_credits')
-        .update({ balance: preBalance, pack_credits: prePack })
-        .eq('user_id', userId)
+      await charge.rollback()
       await supabase.from('credit_transactions').insert({
         user_id: userId,
         amount: PLAN_COST,
@@ -502,6 +492,7 @@ Return the JSON shot list now.`
       return NextResponse.json({ error: 'Failed to save shot list' }, { status: 500 })
     }
 
+    charge.commit()
     return NextResponse.json({ id: campaign.id, count: rows.length, cost: PLAN_COST })
   } catch (err) {
     console.error('campaigns/plan error:', err)
@@ -513,5 +504,15 @@ Return the JSON shot list now.`
       { error: err instanceof Error ? err.message : 'Campaign planning failed' },
       { status: 500 },
     )
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

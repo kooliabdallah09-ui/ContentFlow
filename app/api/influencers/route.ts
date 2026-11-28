@@ -13,7 +13,7 @@ import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { generateCharacterSheet } from '@/lib/character-sheet'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { canAccessInfluencerStudio } from '@/lib/pov-access'
 import { SMART } from '@/lib/ai-models'
 
@@ -163,7 +163,7 @@ const USE_V2_PROMPTING = true
 
 const IDENTITY_SYSTEM = USE_V2_PROMPTING ? IDENTITY_SYSTEM_V2 : IDENTITY_SYSTEM_V1
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const auth = await authAdmin(request)
     if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -225,8 +225,10 @@ export async function POST(request: NextRequest) {
 
     const hasUsedFreebie = !!credits?.used_free_influencer
     const isFreeFirstInfluencer = nonSeedCount === 0 && !hasUsedFreebie
-    if (!isFreeFirstInfluencer && (!credits || credits.balance < createCost)) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${createCost}.` }, { status: 402 })
+    if (!isFreeFirstInfluencer) {
+      const charge = await chargeCredits(supabase, auth.userId, createCost)
+      if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+      credit.charge = charge
     }
 
     // Moderate user-uploaded reference portraits before we spend compute.
@@ -378,14 +380,9 @@ export async function POST(request: NextRequest) {
 
     // 4) Charge for the four candidates now — skipped for the free first influencer.
     // Sheet render is included in this cost; /finalize doesn't charge again.
-    if (!isFreeFirstInfluencer && credits) {
-      const { newBalance, newPackCredits } = await deductCredits(
-        supabase, auth.userId, createCost, credits.balance, credits.pack_credits ?? 0,
-      )
-      await supabase.from('user_credits')
-        .update({ balance: newBalance, pack_credits: newPackCredits })
-        .eq('user_id', auth.userId)
-    } else if (isFreeFirstInfluencer) {
+    if (!isFreeFirstInfluencer) {
+      credit.charge?.commit()
+    } else {
       // Persist that this user has now claimed their free-first freebie so
       // they don't get another one by deleting this influencer and creating
       // a new one. Best-effort — even if the column doesn't exist yet the
@@ -417,5 +414,15 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error('[influencers] create failed:', err instanceof Error ? err.message : err)
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed' }, { status: 500 })
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

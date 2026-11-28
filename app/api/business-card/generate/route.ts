@@ -3,8 +3,9 @@ import { createClient } from '@supabase/supabase-js'
 import { deductCredits } from '@/lib/deduct-credits'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { isAdminEmail } from '@/lib/pov-access'
+import { NB_PRO_IMAGE_CR } from '@/lib/image-pricing'
 
-const CREDIT_COST = 3
+const CREDIT_COST = NB_PRO_IMAGE_CR
 
 export async function POST(req: NextRequest) {
   try {

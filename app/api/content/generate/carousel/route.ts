@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { loadBrandContext, formatBrandPrompt } from '@/lib/brand-context'
 import { FAST } from '@/lib/ai-models'
+import { CAROUSEL_SLIDE_CR, CAROUSEL_SLIDE_NB2_CR } from '@/lib/image-pricing'
 
 export const maxDuration = 300
 
-const CREDIT_PER_SLIDE = 5        // Nano Banana Pro
-const CREDIT_PER_SLIDE_NB2 = 3    // Nano Banana 2 — cheaper, less accurate
 
 interface SlideSpec {
   headline: string
@@ -19,7 +18,7 @@ interface SlideSpec {
   textHeavy?: boolean
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!supabaseUrl || !supabaseKey) {
@@ -60,34 +59,11 @@ export async function POST(request: NextRequest) {
   }
 
   const safeSlideCount = Math.max(3, Math.min(10, Number(slideCount) || 5))
-  const totalCost = safeSlideCount * (model === 'nb2' ? CREDIT_PER_SLIDE_NB2 : CREDIT_PER_SLIDE)
+  const totalCost = safeSlideCount * (model === 'nb2' ? CAROUSEL_SLIDE_NB2_CR : CAROUSEL_SLIDE_CR)
 
-  let balance = 0
-  let packCredits = 0
-  {
-    const withPack = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (withPack.data) {
-      balance = withPack.data.balance ?? 0
-      packCredits = withPack.data.pack_credits ?? 0
-    } else {
-      const fallback = await supabase
-        .from('user_credits')
-        .select('balance')
-        .eq('user_id', userId)
-        .maybeSingle()
-      balance = fallback.data?.balance ?? 0
-    }
-  }
-
-  if (balance < totalCost) {
-    return NextResponse.json({ error: 'Insufficient credits' }, { status: 402 })
-  }
-
-  await deductCredits(supabase, userId, totalCost, balance, packCredits)
+  const charge = await chargeCredits(supabase, userId, totalCost)
+  if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+  credit.charge = charge
 
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -331,30 +307,22 @@ The slides array must have exactly ${safeSlideCount} objects.`
   // Refund any slides that failed after retry — user paid per-slide, so per-slide refund.
   const failedCount = slides.filter(s => s.failed).length
   if (failedCount > 0) {
-    const refundAmount = failedCount * (model === 'nb2' ? CREDIT_PER_SLIDE_NB2 : CREDIT_PER_SLIDE)
+    const refundAmount = failedCount * (model === 'nb2' ? CAROUSEL_SLIDE_NB2_CR : CAROUSEL_SLIDE_CR)
     try {
-      const { data: current } = await supabase
-        .from('user_credits')
-        .select('balance, pack_credits')
-        .eq('user_id', userId)
-        .maybeSingle()
-      if (current) {
-        await supabase.from('user_credits')
-          .update({ balance: (current.balance ?? 0) + refundAmount, updated_at: new Date().toISOString() })
-          .eq('user_id', userId)
-        await supabase.from('credit_transactions').insert({
-          user_id: userId,
-          amount: refundAmount,
-          transaction_type: 'refund',
-          content_type: 'carousel',
-          description: `Refund — ${failedCount} slide(s) failed to render`,
-        })
-        console.log(`[carousel] refunded ${refundAmount}cr for ${failedCount} failed slide(s) → user ${userId}`)
-      }
+      await charge.refund(refundAmount)
+      await supabase.from('credit_transactions').insert({
+        user_id: userId,
+        amount: refundAmount,
+        transaction_type: 'refund',
+        content_type: 'carousel',
+        description: `Refund — ${failedCount} slide(s) failed to render`,
+      })
+      console.log(`[carousel] refunded ${refundAmount}cr for ${failedCount} failed slide(s) → user ${userId}`)
     } catch (refundErr) {
       console.error('[carousel] refund failed:', refundErr)
     }
   }
+  charge.commit()
 
   const { data: saved } = await supabase.from('ugc_content').insert([{
     user_id: userId,
@@ -372,7 +340,7 @@ The slides array must have exactly ${safeSlideCount} objects.`
     status: 'completed',
   }]).select('id').maybeSingle()
 
-  const netCost = totalCost - (failedCount * (model === 'nb2' ? CREDIT_PER_SLIDE_NB2 : CREDIT_PER_SLIDE))
+  const netCost = totalCost - (failedCount * (model === 'nb2' ? CAROUSEL_SLIDE_NB2_CR : CAROUSEL_SLIDE_CR))
   return NextResponse.json({
     id: saved?.id ?? null,
     slides,
@@ -381,4 +349,14 @@ The slides array must have exactly ${safeSlideCount} objects.`
     creditsRefunded: totalCost - netCost,
     failedCount,
   })
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
+  }
 }

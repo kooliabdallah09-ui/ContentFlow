@@ -12,7 +12,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { SMART } from '@/lib/ai-models'
 
 export const maxDuration = 120
@@ -32,7 +32,7 @@ Also produce THREE keyframe image prompts (opening frame, midpoint frame, final 
 Return ONLY valid JSON, no markdown:
 {"prompt": "...", "keyframes": ["opening…", "midpoint…", "final…"]}`
 
-export async function POST(request: NextRequest) {
+async function handlePOST(credit: CreditHolder, request: NextRequest) {
   try {
     const authHeader = request.headers.get('Authorization')
     if (!authHeader?.startsWith('Bearer ')) {
@@ -53,14 +53,9 @@ export async function POST(request: NextRequest) {
     const aspect: 'portrait' | 'square' | 'landscape' =
       body?.aspect === 'square' || body?.aspect === 'landscape' ? body.aspect : 'portrait'
 
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (!credits || credits.balance < DIRECT_CR) {
-      return NextResponse.json({ error: `Insufficient credits. Need ${DIRECT_CR}.` }, { status: 402 })
-    }
+    const charge = await chargeCredits(supabase, userId, DIRECT_CR)
+    if (!charge.ok) return NextResponse.json({ error: charge.error }, { status: 402 })
+    credit.charge = charge
 
     // Brand context (best-effort) so bare intents still come out on-brand.
     let brandBlock = ''
@@ -118,16 +113,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Storyboard rendering failed — try again' }, { status: 500 })
     }
 
-    const { newBalance, newPackCredits } = await deductCredits(
-      supabase, userId, DIRECT_CR, credits.balance, credits.pack_credits ?? 0,
-    )
-    await supabase.from('user_credits')
-      .update({ balance: newBalance, pack_credits: newPackCredits })
-      .eq('user_id', userId)
+    credit.charge?.commit()
 
     return NextResponse.json({ prompt: videoPrompt, keyframes, creditsCharged: DIRECT_CR })
   } catch (err) {
     console.error('[video/direct] failed:', err instanceof Error ? err.message : err)
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Direction failed' }, { status: 500 })
+  }
+}
+
+// Any way out of handlePOST that didn't commit the charge refunds it.
+export async function POST(request: NextRequest) {
+  const credit: CreditHolder = {}
+  try {
+    return await handlePOST(credit, request)
+  } finally {
+    await credit.charge?.rollback()
   }
 }

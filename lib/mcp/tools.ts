@@ -1,9 +1,21 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
-import { deductCredits } from '@/lib/deduct-credits'
+import { chargeCredits, type Charge } from '@/lib/deduct-credits'
+import { NB_PRO_IMAGE_CR } from '@/lib/image-pricing'
 import { loadBrandContext, formatBrandPrompt } from '@/lib/brand-context'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { FAST } from '@/lib/ai-models'
+
+// Charge first, run the paid work, refund unless the work committed the charge.
+async function withCharge<T>(supabase: Supa, userId: string, cost: number, work: (charge: Charge) => Promise<T>): Promise<T> {
+  const charge = await chargeCredits(supabase, userId, cost)
+  if (!charge.ok) throw new Error(`Insufficient credits (need ${cost}, have ${charge.balance})`)
+  try {
+    return await work(charge)
+  } finally {
+    await charge.rollback()
+  }
+}
 
 // MCP tool definitions. Each tool exposes a portion of ContentFlow's capabilities
 // to any MCP client (Claude Desktop, Cursor, Claude Code, custom agents).
@@ -107,20 +119,13 @@ const generateSocialCaptions: McpTool = {
   handler: async (userId, args) => {
     const CREDIT_COST = 5
     const supabase = supa()
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    const balance = credits?.balance ?? 0
-    if (balance < CREDIT_COST) throw new Error(`Insufficient credits (need ${CREDIT_COST}, have ${balance})`)
-
+    const topic = String(args.topic).trim().slice(0, 2000)
+    if (!topic) throw new Error('Missing topic')
+    return withCharge(supabase, userId, CREDIT_COST, async charge => {
     const platforms: string[] = Array.isArray(args.platforms) && args.platforms.length
       ? args.platforms
       : ['instagram', 'facebook', 'twitter']
     const tone: string = typeof args.tone === 'string' ? args.tone : 'bold'
-    const topic = String(args.topic).trim().slice(0, 2000)
-    if (!topic) throw new Error('Missing topic')
 
     const guides: Record<string, string> = {
       instagram: 'Instagram caption (max 2200 chars). Hook in line 1, short paragraphs, 5-10 hashtags on a new line.',
@@ -153,7 +158,7 @@ Return ONLY valid JSON (no markdown):
     let posts: Record<string, string>
     try { posts = JSON.parse(cleaned) } catch { throw new Error('AI response parse failed') }
 
-    await deductCredits(supabase, userId, CREDIT_COST, balance, credits?.pack_credits ?? 0)
+    charge.commit()
 
     await supabase.from('ugc_content').insert({
       user_id: userId,
@@ -165,13 +170,14 @@ Return ONLY valid JSON (no markdown):
 
     const formatted = Object.entries(posts).map(([p, text]) => `--- ${p.toUpperCase()} ---\n${text}`).join('\n\n')
     return { content: [{ type: 'text', text: `${formatted}\n\n(${CREDIT_COST} credits deducted)` }] }
+    })
   },
 }
 
 // -------- generate_image --------
 const generateImage: McpTool = {
   name: 'generate_image',
-  description: 'Generate a marketing image with Nano Banana 2. Returns a URL you can use anywhere.',
+  description: 'Generate a marketing image with Nano Banana Pro. Returns a URL you can use anywhere.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -183,18 +189,11 @@ const generateImage: McpTool = {
     additionalProperties: false,
   },
   handler: async (userId, args) => {
-    const CREDIT_COST = 5 // aligned with in-app image cost; 3cr was break-even
+    const CREDIT_COST = NB_PRO_IMAGE_CR
     const supabase = supa()
-    const { data: credits } = await supabase
-      .from('user_credits')
-      .select('balance, pack_credits')
-      .eq('user_id', userId)
-      .maybeSingle()
-    const balance = credits?.balance ?? 0
-    if (balance < CREDIT_COST) throw new Error(`Insufficient credits (need ${CREDIT_COST}, have ${balance})`)
-
     const prompt = String(args.prompt ?? '').trim().slice(0, 2000)
     if (!prompt) throw new Error('Missing prompt')
+    return withCharge(supabase, userId, CREDIT_COST, async charge => {
     const result = await generateNanoBananaImage(prompt, {
       style: (args.style as 'realistic' | 'artistic' | 'professional' | 'minimalist') || 'realistic',
       ratio: (args.ratio as '1:1' | '4:5' | '9:16' | '16:9') || '1:1',
@@ -205,7 +204,7 @@ const generateImage: McpTool = {
     await supabase.storage.from('ugc-assets').upload(filename, buf, { contentType: 'image/png', upsert: false })
     const { data: pub } = supabase.storage.from('ugc-assets').getPublicUrl(filename)
 
-    await deductCredits(supabase, userId, CREDIT_COST, balance, credits?.pack_credits ?? 0)
+    charge.commit()
 
     await supabase.from('ugc_content').insert({
       user_id: userId,
@@ -221,6 +220,7 @@ const generateImage: McpTool = {
         { type: 'text', text: `Image ready: ${pub.publicUrl}\n(${CREDIT_COST} credits deducted)` },
       ],
     }
+    })
   },
 }
 

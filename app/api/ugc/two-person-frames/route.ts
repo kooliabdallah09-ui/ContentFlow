@@ -4,7 +4,8 @@ import sharp from 'sharp'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { buildTwoPersonPrompt } from '@/lib/ugc-two-person-prompt'
 import { getCampaignFormat } from '@/lib/campaign-formats'
-import { HERO_FRAME_COUNT } from '@/lib/ugc-pricing'
+import { heroFrameCount, CHEAPEST_AD_CR } from '@/lib/ugc-pricing'
+import { reserveStartingFrames, type SpendSlot } from '@/lib/unpaid-renders'
 import { websiteProductDirection } from '@/lib/ugc-character-prompt'
 
 export const maxDuration = 180
@@ -14,9 +15,11 @@ export const maxDuration = 180
 // stranger/friend/partner) into ONE Nano Banana Pro image with format-
 // specific staging (street interview, couple sharing, roommate rec).
 //
-// Fans out 4 attempts, uploads them all, returns public URLs — the
+// Fans out 2 attempts (1 for drafts), uploads them, returns public URLs — the
 // existing /api/ugc/animate route takes the picked frame from here.
 export async function POST(request: NextRequest) {
+  let slot: SpendSlot | undefined
+  let generated = false
   try {
     const authHeader = request.headers.get('Authorization')
     if (!authHeader?.startsWith('Bearer ')) {
@@ -29,6 +32,10 @@ export async function POST(request: NextRequest) {
     const { data: userData } = await supabase.auth.getUser(authHeader.slice(7))
     if (!userData.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const userId = userData.user.id
+
+    // No credits are taken here, so cap how often this can run unpaid.
+    slot = await reserveStartingFrames(supabase, userData.user, CHEAPEST_AD_CR)
+    if (!slot.ok) return NextResponse.json({ error: slot.error }, { status: slot.status })
 
     const body = await request.json()
     const {
@@ -46,6 +53,7 @@ export async function POST(request: NextRequest) {
       formatKey,
       productType,
       productPhotoAngles,   // parallel to [primary, ...extras] — angle labels for the product refs
+      engine,               // decides how many frames to make (and bill)
     } = body as Record<string, unknown>
 
     // formatKey is optional now — two-character mode is driven by having
@@ -205,8 +213,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Same number of candidates as the solo path, so what we generate matches what /api/ugc/animate bills.
-    const settled = await Promise.allSettled(Array.from({ length: HERO_FRAME_COUNT }, () => generateOne()))
+    const frameTotal = heroFrameCount(engine === 'seedance-mini' ? 'seedance-mini' : 'seedance-2')
+    const settled = await Promise.allSettled(Array.from({ length: frameTotal }, () => generateOne()))
     const successes = settled.filter((r): r is PromiseFulfilledResult<{ base64: string; mimeType: string }> => r.status === 'fulfilled')
+    generated = successes.length > 0
     if (successes.length === 0) {
       const first = settled.find(r => r.status === 'rejected') as PromiseRejectedResult | undefined
       throw new Error(first?.reason?.message ?? 'All two-person frames failed to render')
@@ -247,5 +257,8 @@ export async function POST(request: NextRequest) {
       { error: err instanceof Error ? err.message : 'Two-person frame generation failed' },
       { status: 500 },
     )
+  } finally {
+    // Nothing was generated, so nothing was spent: give the slot back.
+    if (slot?.ok && !generated) await slot.cancel()
   }
 }
