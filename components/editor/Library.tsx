@@ -64,6 +64,8 @@ export interface LibraryProps {
   onOutro: (patch: Partial<NonNullable<Project['outro']>>) => void
   onOutroProps: (patch: Partial<EndCardProps>) => void
   outroProducts: Array<{ id: string; name: string }>
+  outroReady: boolean // the brand details have been fetched
+  onAddOutro: () => void
   onOutroProduct: (id: string) => void
   onAi: (instruction: string) => void
 }
@@ -239,7 +241,16 @@ export default function Library(props: LibraryProps) {
 
   if (tool === 'outro') {
     const outro = project.outro
-    if (!outro) return <p className={c('note')} style={{ marginTop: 6 }}>Loading your brand…</p>
+    if (!outro) {
+      if (!props.outroReady) return <p className={c('note')} style={{ marginTop: 6 }}>Loading your brand…</p>
+      // Removed by undo or a fresh start: offer it again rather than forcing it back.
+      return (
+        <div className={c('stack')} style={{ marginTop: 4 }}>
+          <button type="button" className={c('primary block')} onClick={props.onAddOutro}><Icon icon={Plus} />Add outro</button>
+          <p className={c('note')}>A {END_CARD_SECONDS}s card with your brand, after the video.</p>
+        </div>
+      )
+    }
     const p = outro.props
     return (
       <div className={c('stack')}>

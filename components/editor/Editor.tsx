@@ -335,16 +335,20 @@ export default function Editor({ videoUrl = '', aspect = '9:16' }: { videoUrl?: 
 
   /* ── Outro ── */
   const outroLoading = useRef(false)
+  const [outroDefaults, setOutroDefaults] = useState<NonNullable<Project['outro']> | null>(null)
   const needsOutro = tool === 'outro' && editor.ready && (!project.outro || !outroProducts.length)
   useEffect(() => {
     if (!needsOutro || outroLoading.current) return
     outroLoading.current = true
     void loadOutroDefaults().then(({ products, outro }) => {
       setOutroProducts(products)
+      setOutroDefaults(outro)
       // Opening the panel is the intent; a filled-in card left off would surprise.
       edit(p => (p.outro ? p : { ...p, outro }))
     })
   }, [needsOutro, edit])
+
+  const addOutro = () => { if (outroDefaults) edit(p => (p.outro ? p : { ...p, outro: outroDefaults })) }
 
   const setOutroProps = (patch: Partial<EndCardProps>) =>
     edit(p => (p.outro ? { ...p, outro: { ...p.outro, props: { ...p.outro.props, ...patch } } } : p), `outro-${Object.keys(patch).join()}`)
@@ -561,6 +565,7 @@ export default function Editor({ videoUrl = '', aspect = '9:16' }: { videoUrl?: 
             onTransitionPlay={() => { if (transition) { setSheet(null); player.current?.preview(transition.clipId) } }}
             onOutro={patch => edit(p => (p.outro ? { ...p, outro: { ...p.outro, ...patch } } : p))}
             onOutroProps={setOutroProps} outroProducts={outroProducts} onOutroProduct={id => void pickOutroProduct(id)}
+            outroReady={!!outroDefaults} onAddOutro={addOutro}
             onAi={instruction => void runAi(instruction)}
           />
         </div>
