@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
-import { EditSpec, MUSIC_LIBRARY } from '@/lib/edit-spec'
 import { FAST } from '@/lib/ai-models'
 
 export async function POST(request: NextRequest) {
@@ -24,68 +23,60 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const spec: EditSpec = body.spec
-    const instruction: string = body.instruction ?? ''
+    const instruction: string = typeof body.instruction === 'string' ? body.instruction.slice(0, 1000) : ''
 
-    if (!spec || !instruction.trim()) {
-      return NextResponse.json({ error: 'Missing spec or instruction' }, { status: 400 })
+    if (!body.summary || !instruction.trim()) {
+      return NextResponse.json({ error: 'Missing summary or instruction' }, { status: 400 })
+    }
+    const project = JSON.stringify(body.summary)
+    if (project.length > 30_000) {
+      return NextResponse.json({ error: 'This edit is too long for the AI editor' }, { status: 400 })
     }
 
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
     const msg = await client.messages.create({
       ...FAST,
-      max_tokens: 1500,
+      max_tokens: 4000,
       messages: [{
         role: 'user',
-        content: `You are a video editor assistant. The user has a video with this current edit spec:
+        content: `You edit short videos. This is the current edit (times in seconds on the timeline):
 
-${JSON.stringify(spec, null, 2)}
+${project}
 
-The user wants to make this change: "${instruction}"
+Allowed values:
+${JSON.stringify(body.options ?? {}).slice(0, 3000)}
 
-Return ONLY a valid JSON object — the updated EditSpec. No explanation, no markdown, no code fences. Start your response with { and end with }.
+The user wants this change: "${instruction}"
 
-EditSpec shape:
+Reply with ONLY a JSON object, no explanation and no code fences. Include only what must change:
 {
-  "videoUrl": string,
-  "duration": number,
-  "trimStart": number,
-  "trimEnd": number,
-  "overlays": [{ "id": string, "text": string, "start": number, "duration": number, "position": "top"|"center"|"bottom", "style": "bold-white"|"minimal"|"caption", "x": number (0-1), "y": number (0-1) }],
-  "music": null | { "url": string, "label": string, "volume": number },
-  "aspectRatio": "9:16"|"1:1"|"16:9"
+  "aspect": "9:16" | "1:1" | "16:9",
+  "removeClips": [clip id],
+  "clips": [{ "id": clip id, "speed": 0.25-4, "volume": 0-200, "look": look, "motion": motion, "fadeIn": boolean, "fadeOut": boolean,
+              "transition": transition id (how this clip leads into the next), "cutStart": seconds to cut off its start, "cutEnd": seconds to cut off its end }],
+  "texts": [{ "id": existing id (omit for new text), "text": string, "start": seconds, "length": seconds, "style": text style, "size": 24-90, "y": 5-95 (% from top), "anim": text animation }],
+  "music": null (remove music) | { "name": music name, "volume": 0-200 }
 }
 
 Rules:
-- trimStart and trimEnd must be between 0 and duration
-- overlay ids must be unique short strings
-- x and y are 0–1 where 0.5 is center; y=0.1 is near top, y=0.85 is near bottom
-- For "make a caption" or "add caption/text": add an overlay with the text centered
-- For "cut the last Ns": set trimEnd = duration - N
-- Available music tracks: ${MUSIC_LIBRARY.map(t => `${t.label} (${t.url})`).join(', ')}`,
+- Use clip and text ids exactly as given.
+- "texts", when present, replaces ALL text: repeat the ones to keep, with their ids.
+- Never invent product claims, prices or offers in new text.
+- If the request can't be done with these fields, reply {}.`,
       }],
     })
 
-    const raw = (msg.content[0] as { text: string }).text.trim()
+    const raw = msg.content.map(block => (block.type === 'text' ? block.text : '')).join('').trim()
     // Strip any accidental markdown code fences
     const text = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim()
-    let newSpec: EditSpec
     try {
-      newSpec = JSON.parse(text)
+      // The browser validates every field before applying it (lib/editor/ai.ts).
+      return NextResponse.json({ plan: JSON.parse(text) })
     } catch {
       console.error('[ai-edit] Invalid JSON from Claude:', raw)
-      return NextResponse.json({ error: 'AI returned invalid JSON' }, { status: 500 })
+      return NextResponse.json({ error: 'The AI reply couldn’t be read. Try rephrasing.' }, { status: 500 })
     }
-
-    // Sanitize
-    if (typeof newSpec.trimStart !== 'number') newSpec.trimStart = spec.trimStart
-    if (typeof newSpec.trimEnd !== 'number') newSpec.trimEnd = spec.trimEnd
-    if (!Array.isArray(newSpec.overlays)) newSpec.overlays = spec.overlays
-    newSpec.videoUrl = spec.videoUrl
-    newSpec.duration = spec.duration
-
-    return NextResponse.json({ spec: newSpec })
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Unknown error'
     return NextResponse.json({ error: msg }, { status: 500 })

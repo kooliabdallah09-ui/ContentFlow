@@ -1,14 +1,18 @@
 'use client'
-import { useSearchParams } from 'next/navigation'
 import { Suspense } from 'react'
-import VideoEditor from '@/components/VideoEditor'
+import dynamic from 'next/dynamic'
+import { useSearchParams } from 'next/navigation'
+
+// The editor uses canvas, media and browser storage throughout.
+const Editor = dynamic(() => import('@/components/editor/Editor'), { ssr: false })
 
 function EditorInner() {
   const params = useSearchParams()
   const videoUrl = params.get('videoUrl') ?? ''
-  const duration = parseFloat(params.get('duration') ?? '10')
-  const aspect = (params.get('aspect') ?? '9:16') as '9:16' | '1:1' | '16:9'
-  return <VideoEditor initialVideoUrl={videoUrl} initialDuration={duration} initialAspect={aspect} />
+  const wanted = params.get('aspect')
+  const aspect = wanted === '1:1' || wanted === '16:9' ? wanted : '9:16'
+  // A different video is a different edit.
+  return <Editor key={videoUrl} videoUrl={videoUrl} aspect={aspect} />
 }
 
 export default function EditorPage() {

@@ -40,10 +40,11 @@ export async function POST(request: NextRequest) {
     // Move to permanent path and get a public URL for playback in the library
     const finalName = filename ?? `contentflow-edit-${Date.now()}.webm`
     const permanentPath = `editor-exports/${userId}/${finalName}`
+    const mimeType = finalName.endsWith('.mp4') ? 'video/mp4' : 'video/webm'
     await supabase.storage.from('ugc-assets').remove([permanentPath]).catch(() => {})
     const { error: uploadErr } = await supabase.storage
       .from('ugc-assets')
-      .upload(permanentPath, new Uint8Array(arrayBuffer), { contentType: 'video/webm', upsert: true })
+      .upload(permanentPath, new Uint8Array(arrayBuffer), { contentType: mimeType, upsert: true })
     // Delete original temp file, and sweep any drive-tmp orphans older than
     // a day (left behind when a save flow failed between upload and push).
     supabase.storage.from('ugc-assets').remove([storagePath]).catch(() => {})
@@ -76,7 +77,7 @@ export async function POST(request: NextRequest) {
 
     const enc = new TextEncoder()
     const metaPart = enc.encode(
-      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: video/webm\r\n\r\n`
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`
     )
     const closing = enc.encode(`\r\n--${boundary}--`)
     const fileBytes = new Uint8Array(arrayBuffer)

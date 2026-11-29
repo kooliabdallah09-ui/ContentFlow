@@ -15,9 +15,8 @@
 // invoked for the multi-shot path).
 //
 // Client polls the returned Seedance jobIds via /api/ugc/video-status?
-// provider=seedance-2, then hits /api/ugc/motion-broll-multishot/finalize
-// with the ordered videoUrls to concatenate them into one final MP4 via
-// Shotstack (reusing submitStitchJob).
+// provider=seedance-2, then joins the clips into one MP4 in the browser
+// (lib/video-montage.ts).
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'

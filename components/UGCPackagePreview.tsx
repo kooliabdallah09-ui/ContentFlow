@@ -4,6 +4,9 @@ import { Download, Copy, Loader, Film } from 'lucide-react'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/auth'
+import { loadVideoBlob, saveRenderedVideo } from '@/lib/video-source'
+import { getMusicTrack, type MusicMood } from '@/lib/music-library'
+import type { MontageOptions } from '@/lib/video-montage'
 
 interface VideoComponent {
   videoId?: string
@@ -51,7 +54,7 @@ interface ScrollStopHookPayload {
   frameUrl: string          // First-frame preview (used while the clip renders)
   hookKey: string
   durationSec: number       // Rendered length (Seedance floor is 3s)
-  trimToSec?: number        // Target length after Shotstack trim (design target: 1.5s)
+  trimToSec?: number        // Length the hook is cut to before the main clip (design target: 1.5s)
 }
 
 interface HookClipState {
@@ -76,8 +79,8 @@ interface UGCComponent {
   language?: string         // ISO-639-1 code — drives Whisper transcription hint
   aspect?: 'portrait' | 'square' | 'landscape'  // Drives the stitch output size + preview aspect
   // Scroll-stop hook v1 (admin). When present, preview must poll BOTH the
-  // hook clip and the main clip, then submit a Shotstack render that trims
-  // the hook to ~1.5s and concatenates it before the main clip.
+  // hook clip and the main clip, then trim the hook to ~1.5s and join it
+  // before the main clip.
   scrollStopHook?: ScrollStopHookPayload
   musicMood?: string
 }
@@ -100,10 +103,9 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
   const [crushShots, setCrushShots] = useState<CrushShotClip[]>([])
   const [multiShotMode, setMultiShotMode] = useState<'overlay' | 'crush-test-concat' | null>(null)
   const crushFinalizeStartedRef = useRef(false)
-  const [compositeRenderId, setCompositeRenderId] = useState<string | null>(null)
-  const compositePollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const compositeStartedRef = useRef(false)
-  const [stitchRenderId, setStitchRenderId] = useState<string | null>(null)
+  const [renderProgress, setRenderProgress] = useState(0)
+  const [stitchNote, setStitchNote] = useState<string | null>(null)
   const [stitchStatus, setStitchStatus] = useState<'idle' | 'stitching' | 'completed' | 'failed'>('idle')
   const [stitchError, setStitchError] = useState<string | null>(null)
   const [finalVideoUrl, setFinalVideoUrl] = useState<string | null>(null)
@@ -145,19 +147,55 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
       }
     } catch { /* best-effort — the user can still download manually */ }
   }
-  const stitchPollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const stitchStartedRef = useRef(false)
 
   // ── Scroll-stop hook state ─────────────────────────────────────────
   // Independent from the crush-test/multishot flow: when a hook payload is
   // passed on components.scrollStopHook we poll BOTH the hook Seedance job
-  // and the main clip's job, then submit a Shotstack render that trims the
-  // hook to ~1.5s and concatenates it before the main clip.
+  // and the main clip's job, then join the trimmed hook before the main clip.
   const [hookClip, setHookClip] = useState<HookClipState | null>(null)
-  const [hookStitchRenderId, setHookStitchRenderId] = useState<string | null>(null)
-  const [hookStitchStatus, setHookStitchStatus] = useState<'idle' | 'stitching' | 'completed' | 'failed'>('idle')
   const hookStitchStartedRef = useRef(false)
-  const hookStitchPollRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  // Joins the finished clips here in the browser, then uploads the result.
+  // With a fallbackUrl, a failure shows that clip on its own instead.
+  const buildFinalVideo = useCallback(async (
+    options: Omit<MontageOptions, 'loadBlob' | 'onProgress'>,
+    fallback?: { url: string; note: string },
+  ) => {
+    setStitchStatus('stitching')
+    setStitchError(null)
+    setStitchNote(null)
+    setRenderProgress(0)
+    try {
+      const { renderMontage } = await import('@/lib/video-montage')
+      const result = await renderMontage({ ...options, loadBlob: loadVideoBlob, onProgress: setRenderProgress })
+      const notes: string[] = []
+      if (result.warnings.includes('music')) notes.push('The music couldn’t be loaded, so this version has none.')
+      if (result.warnings.includes('cutaway')) notes.push('One cut-away couldn’t be loaded and was left out.')
+      let url: string
+      try {
+        url = await saveRenderedVideo(result.blob)
+      } catch (err) {
+        console.warn('[montage] upload failed', err)
+        url = URL.createObjectURL(result.blob)
+        notes.push('It couldn’t be saved online. Download it before closing this page.')
+      }
+      setStitchNote(notes.join(' ') || null)
+      setFinalVideoUrl(url)
+      setStitchStatus('completed')
+    } catch (err) {
+      console.warn('[montage] render failed', err)
+      const reason = err instanceof Error ? err.message : 'The video could not be assembled'
+      if (fallback) {
+        setStitchNote(`${fallback.note} (${reason})`)
+        setFinalVideoUrl(fallback.url)
+        setStitchStatus('completed')
+      } else {
+        setStitchError(reason)
+        setStitchStatus('failed')
+      }
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -302,10 +340,7 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [multiShotMode, crushShots.map(s => `${s.predictionId}:${s.status}`).join('|')])
 
-  // Crush-test finalize: once every shot is done, POST the ordered urls to
-  // /api/ugc/motion-broll-multishot/finalize which submits a Shotstack
-  // concat and returns a renderId; we then poll GET /api/ugc/stitch until
-  // the mp4 is ready.
+  // Crush-test finalize: once every shot is done, join them in order.
   useEffect(() => {
     if (multiShotMode !== 'crush-test-concat') return
     if (crushFinalizeStartedRef.current) return
@@ -328,61 +363,12 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
       return
     }
     crushFinalizeStartedRef.current = true
-    setStitchStatus('stitching')
-    ;(async () => {
-      try {
-        const { getSupabase } = await import('@/lib/auth')
-        const supabase = getSupabase()
-        const { data: sess } = supabase ? await supabase.auth.getSession() : { data: { session: null } }
-        const token = sess?.session?.access_token
-        if (!token) throw new Error('Not signed in')
-        const aspect: 'portrait' | 'square' | 'landscape' = components?.aspect ?? 'portrait'
-        const res = await fetch('/api/ugc/motion-broll-multishot/finalize', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({
-            aspect,
-            shots: usable.map(s => ({ videoUrl: s.videoUrl!, durationSec: s.durationSec })),
-          }),
-        })
-        const data = await res.json()
-        if (!res.ok) throw new Error(data.error || 'Finalize failed')
-        if (data.singleShot && data.finalVideoUrl) {
-          setFinalVideoUrl(data.finalVideoUrl)
-          setStitchStatus('completed')
-          return
-        }
-        if (!data.renderId) throw new Error('finalize: no renderId')
-        setStitchRenderId(data.renderId)
-      } catch (err) {
-        setStitchStatus('failed')
-        setStitchError(err instanceof Error ? err.message : 'Finalize failed')
-      }
-    })()
+    void buildFinalVideo({
+      aspect: components?.aspect ?? 'portrait',
+      clips: usable.map(s => ({ url: s.videoUrl! })),
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [multiShotMode, crushShots.map(s => s.status).join('|')])
-
-  // Poll the Shotstack stitch job for the crush-test concat.
-  useEffect(() => {
-    if (multiShotMode !== 'crush-test-concat') return
-    if (!stitchRenderId || stitchStatus !== 'stitching') return
-    stitchPollRef.current = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/ugc/stitch?renderId=${stitchRenderId}`)
-        const data = await res.json()
-        if (data.status === 'completed' && data.videoUrl) {
-          setFinalVideoUrl(data.videoUrl)
-          setStitchStatus('completed')
-          if (stitchPollRef.current) clearInterval(stitchPollRef.current)
-        } else if (data.status === 'failed') {
-          setStitchStatus('failed')
-          setStitchError(data.error || 'Stitch failed')
-          if (stitchPollRef.current) clearInterval(stitchPollRef.current)
-        }
-      } catch { /* keep polling */ }
-    }, 4000)
-    return () => { if (stitchPollRef.current) clearInterval(stitchPollRef.current) }
-  }, [multiShotMode, stitchRenderId, stitchStatus])
 
   // Main video + B-roll polling
   useEffect(() => {
@@ -468,7 +454,7 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
   // Single-shot path: anchor is the final video, no composite needed.
   // If a scroll-stop hook is attached, the hook-stitch effect below owns the
   // finalVideoUrl — don't short-circuit here.
-  // If musicMood is set, route through Shotstack stitch to overlay the track.
+  // If musicMood is set, mix the track in first.
   useEffect(() => {
     if (stitchStartedRef.current || compositeStartedRef.current) return
     if (multiShot) return
@@ -476,38 +462,21 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
     if (video?.status !== 'completed' || !video.videoUrl) return
     stitchStartedRef.current = true
 
-    const mood = components?.musicMood
-    if (!mood) {
+    const track = getMusicTrack(components?.musicMood as MusicMood | undefined)
+    if (!track) {
       setFinalVideoUrl(video.videoUrl)
       setStitchStatus('completed')
       return
     }
 
-    setStitchStatus('stitching')
-    ;(async () => {
-      try {
-        const { getSupabase } = await import('@/lib/auth')
-        const supabase = getSupabase()
-        const { data: sess } = supabase ? await supabase.auth.getSession() : { data: { session: null } }
-        const token = sess?.session?.access_token
-        const res = await fetch('/api/ugc/stitch', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-          body: JSON.stringify({
-            talkingHeadUrl: video.videoUrl,
-            aspect: components?.aspect ?? 'portrait',
-            musicMood: mood,
-          }),
-        })
-        const data = await res.json()
-        if (!res.ok || !data.renderId) throw new Error(data.error || 'Music stitch failed')
-        setStitchRenderId(data.renderId)
-      } catch {
-        // Fail-soft: use raw video without music
-        setFinalVideoUrl(video.videoUrl!)
-        setStitchStatus('completed')
-      }
-    })()
+    void buildFinalVideo(
+      {
+        aspect: components?.aspect ?? 'portrait',
+        clips: [{ url: video.videoUrl }],
+        music: { url: track.url, volume: track.volume },
+      },
+      { url: video.videoUrl, note: 'The music couldn’t be added, so this is the video without it.' },
+    )
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video?.status, video?.videoUrl, multiShot, hookClip])
 
@@ -534,7 +503,7 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
     return () => clearInterval(t)
   }, [hookClip?.jobId, hookClip?.status])
 
-  // ── Scroll-stop hook: once BOTH hook + main are ready, submit stitch ─
+  // ── Scroll-stop hook: once BOTH hook + main are ready, join them ───
   // Fail-soft: if the hook failed, skip it and show the main clip alone
   // rather than blocking the whole video on hook render failure.
   useEffect(() => {
@@ -560,74 +529,19 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
     }
 
     hookStitchStartedRef.current = true
-    setHookStitchStatus('stitching')
-    setStitchStatus('stitching')
-    ;(async () => {
-      try {
-        const { getSupabase } = await import('@/lib/auth')
-        const supabase = getSupabase()
-        const { data: sess } = supabase ? await supabase.auth.getSession() : { data: { session: null } }
-        const token = sess?.session?.access_token
-        if (!token) throw new Error('Not signed in')
-        const aspect: 'portrait' | 'square' | 'landscape' = components?.aspect ?? 'portrait'
-        const res = await fetch('/api/ugc/scroll-stop-hook/stitch', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({
-            hookUrl: hookClip.videoUrl,
-            hookTrimTo: hookClip.trimToSec,
-            mainUrl: video!.videoUrl,
-            mainDuration: video!.duration ?? video!.estimatedDuration ?? 12,
-            aspect,
-          }),
-        })
-        const data = await res.json()
-        if (!res.ok || !data.renderId) throw new Error(data.error || 'Hook stitch submit failed')
-        setHookStitchRenderId(data.renderId)
-      } catch (err) {
-        // Fail-soft: main clip alone.
-        console.warn('[scroll-stop-hook] stitch failed, falling back to main:', err)
-        setHookStitchStatus('failed')
-        setFinalVideoUrl(video!.videoUrl!)
-        setStitchStatus('completed')
-      }
-    })()
+    void buildFinalVideo(
+      {
+        aspect: components?.aspect ?? 'portrait',
+        clips: [{ url: hookClip.videoUrl!, trimTo: hookClip.trimToSec }, { url: video.videoUrl! }],
+      },
+      { url: video.videoUrl!, note: 'The opening hook couldn’t be added, so this is the main video.' },
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hookClip?.status, video?.status, video?.videoUrl, multiShot])
 
-  // Poll the Shotstack hook-stitch job.
-  useEffect(() => {
-    if (!hookStitchRenderId || hookStitchStatus !== 'stitching') return
-    hookStitchPollRef.current = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/ugc/scroll-stop-hook/stitch?renderId=${hookStitchRenderId}`)
-        const data = await res.json()
-        if (data.status === 'completed' && data.videoUrl) {
-          setFinalVideoUrl(data.videoUrl)
-          setHookStitchStatus('completed')
-          setStitchStatus('completed')
-          if (hookStitchPollRef.current) clearInterval(hookStitchPollRef.current)
-        } else if (data.status === 'failed') {
-          // Fail-soft: main clip alone.
-          console.warn('[scroll-stop-hook] stitch render failed, falling back to main')
-          setHookStitchStatus('failed')
-          if (video?.videoUrl) {
-            setFinalVideoUrl(video.videoUrl)
-            setStitchStatus('completed')
-          } else {
-            setStitchStatus('failed')
-            setStitchError(data.error || 'Hook stitch failed')
-          }
-          if (hookStitchPollRef.current) clearInterval(hookStitchPollRef.current)
-        }
-      } catch { /* keep polling */ }
-    }, 4000)
-    return () => { if (hookStitchPollRef.current) clearInterval(hookStitchPollRef.current) }
-  }, [hookStitchRenderId, hookStitchStatus, video?.videoUrl])
-
-  // Multi-shot path: once anchor + every cutaway are done (or failed), fire
-  // the Shotstack composite. We include only the cutaways that produced a
-  // videoUrl. Voice comes from the anchor track, cuts overlay on top.
+  // Multi-shot path: once anchor + every cutaway are done (or failed), build
+  // the composite. We include only the cutaways that produced a videoUrl.
+  // Voice comes from the anchor clip, cuts overlay on top (silent).
   useEffect(() => {
     if (compositeStartedRef.current || stitchStartedRef.current) return
     if (!multiShot) return
@@ -644,60 +558,16 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
       return
     }
     compositeStartedRef.current = true
-    setStitchStatus('stitching')
-    ;(async () => {
-      try {
-        const supabase = await import('@/lib/auth').then(m => m.getSupabase())
-        const { data: sess } = supabase ? await supabase.auth.getSession() : { data: { session: null } }
-        const token = sess?.session?.access_token
-        if (!token) throw new Error('Not signed in')
-        const anchorRatio = components?.aspect === 'landscape' ? '16:9' : components?.aspect === 'square' ? '1:1' : '9:16'
-        const res = await fetch('/api/ugc/multishot-composite', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({
-            anchorUrl: video.videoUrl,
-            anchorDuration: video.duration ?? video.estimatedDuration ?? 10,
-            aspectRatio: anchorRatio,
-            cutaways: usable.map(c => ({
-              videoUrl: c.videoUrl!,
-              startAt: c.startAt,
-              duration: c.duration,
-              slot: c.slot,
-            })),
-          }),
-        })
-        const data = await res.json()
-        if (!res.ok || !data.renderId) throw new Error(data.error || 'Composite kickoff failed')
-        setCompositeRenderId(data.renderId)
-      } catch (err) {
-        setStitchStatus('failed')
-        setStitchError(err instanceof Error ? err.message : 'Composite failed')
-      }
-    })()
+    void buildFinalVideo(
+      {
+        aspect: components?.aspect ?? 'portrait',
+        clips: [{ url: video.videoUrl }],
+        overlays: usable.map(c => ({ url: c.videoUrl!, start: c.startAt, duration: c.duration })),
+      },
+      { url: video.videoUrl, note: 'The cut-aways couldn’t be added, so this is the main video.' },
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [multiShot, video?.status, video?.videoUrl, cutaways.map(c => c.status).join('|')])
-
-  // Poll the Shotstack composite until it produces a final MP4.
-  useEffect(() => {
-    if (!compositeRenderId || stitchStatus !== 'stitching') return
-    compositePollRef.current = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/ugc/multishot-composite?renderId=${compositeRenderId}`)
-        const data = await res.json()
-        if (data.status === 'completed' && data.videoUrl) {
-          setFinalVideoUrl(data.videoUrl)
-          setStitchStatus('completed')
-          if (compositePollRef.current) clearInterval(compositePollRef.current)
-        } else if (data.status === 'failed') {
-          setStitchStatus('failed')
-          setStitchError(data.error || 'Composite failed')
-          if (compositePollRef.current) clearInterval(compositePollRef.current)
-        }
-      } catch { /* keep polling */ }
-    }, 4000)
-    return () => { if (compositePollRef.current) clearInterval(compositePollRef.current) }
-  }, [compositeRenderId, stitchStatus])
 
   const handleDownload = async (url: string, filename: string) => {
     setDownloading(filename)
@@ -832,6 +702,24 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
           </h3>
 
 
+          {stitchStatus === 'stitching' && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '32px', gap: '12px', background: 'var(--bg)', borderRadius: 'var(--r-md)' }}>
+              <Loader style={{ width: 24, height: 24, color: 'var(--accent)', animation: 'spin 1s linear infinite' }} />
+              <p style={{ fontSize: '13px', color: 'var(--ink-dim)' }}>Assembling your video… {Math.round(renderProgress * 100)}%</p>
+              <p style={{ fontSize: '11px', color: 'var(--ink-fade)' }}>Keep this tab open until it finishes.</p>
+            </div>
+          )}
+
+          {stitchStatus === 'failed' && (
+            <p style={{ fontSize: '12px', color: 'var(--bad)', lineHeight: 1.5 }}>
+              {stitchError || 'The video could not be assembled.'}
+            </p>
+          )}
+
+          {stitchStatus === 'completed' && stitchNote && (
+            <p style={{ fontSize: '12px', color: 'var(--ink-dim)', marginBottom: 10, lineHeight: 1.5 }}>{stitchNote}</p>
+          )}
+
           {stitchStatus === 'completed' && finalVideoUrl && (
             <>
               <video controls src={finalVideoUrl} style={{ width: '100%', aspectRatio: previewAspectRatio, borderRadius: 'var(--r-md)', marginBottom: '12px', background: '#000', display: 'block', objectFit: 'contain' }} />
@@ -894,18 +782,6 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
           </div>
         </div>
       )}
-      {hookStitchStatus === 'stitching' && !finalVideoUrl && (
-        <div className="card" style={{ padding: '20px' }}>
-          <h3 style={{ fontSize: '13px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', fontFamily: 'var(--font-mono)', color: 'var(--accent)', marginBottom: '12px' }}>
-            ✦ Stitching Final Video
-          </h3>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '32px', gap: '12px', background: 'var(--bg)', borderRadius: 'var(--r-md)' }}>
-            <Loader style={{ width: 24, height: 24, color: 'var(--accent)', animation: 'spin 1s linear infinite' }} />
-            <p style={{ fontSize: '13px', color: 'var(--ink-dim)' }}>Assembling scroll-stop hook…</p>
-          </div>
-        </div>
-      )}
-
       {/* Render-in-progress card — shown while Kling is still working */}
       {video && video.status === 'processing' && (
         <div className="card" style={{ padding: '20px' }}>

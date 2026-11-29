@@ -19,6 +19,8 @@ const ALLOWED_HOSTS = [
   /(^|\.)replicate\.delivery$/,
   /(^|\.)supabase\.co$/,
   /(^|\.)replicate\.com$/,
+  // Seedance results (BytePlus object storage).
+  /\.tos-[a-z0-9-]+\.(volces|bytepluses)\.com$/,
 ]
 
 export async function GET(request: NextRequest) {
