@@ -1,13 +1,14 @@
 'use client'
 
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '@/components/Icons'
 import Link from 'next/link'
 import { useCredits } from '@/lib/CreditsContext'
 import { useRouter } from 'next/navigation'
 import { getSupabase } from '@/lib/auth'
-import { canAccessInfluencerStudio, canAccessBrandLaunch, canAccessStudio, canAccessBusinessCard, canAccessMotionAds } from '@/lib/pov-access'
+import { canAccessStudio } from '@/lib/pov-access'
 import { ImalayaMark } from '@/components/ImalayaMark'
+import { openAllTools } from '@/lib/tools'
 
 interface SidebarProps {
   currentPath: string
@@ -18,23 +19,14 @@ interface SidebarProps {
 }
 
 // Small inline icons for the few nav items the shared icon set doesn't cover.
-const UserIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
-)
-const ImageIconSmall = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>
-)
-const PaletteIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="11.5" r="1.5"/><circle cx="7.5" cy="10.5" r="1.5"/><path d="M12 22a10 10 0 1 1 10-10c0 2.2-1.6 3.5-3.5 3.5H16a2 2 0 0 0-1.4 3.4A2 2 0 0 1 12 22z"/></svg>
-)
 const PlusIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14"/></svg>
 )
 const SpyIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>
 )
-const EyeIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+const GridIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
 )
 
 export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onToggleCollapse }: SidebarProps) {
@@ -46,16 +38,10 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
   const planLabel = creditPlan ? creditPlan.charAt(0).toUpperCase() + creditPlan.slice(1) + ' plan' : 'Free plan'
   const isPaidPlan = creditPlan && creditPlan !== 'free'
 
-  const [influencerAccess, setInfluencerAccess] = useState(false)
-  const [brandLaunchAccess, setBrandLaunchAccess] = useState(false)
   const [studioAccess, setStudioAccess] = useState(false)
-  const [businessCardAccess, setBusinessCardAccess] = useState(false)
-  const [motionAdsAccess, setMotionAdsAccess] = useState(false)
   const [screenshotMode, setScreenshotMode] = useState(false)
   const [userName, setUserName] = useState('')
-  const [toolsOpen, setToolsOpen] = useState(() => {
-    try { return typeof window !== 'undefined' && localStorage.getItem('cf-sidebar-tools') === '1' } catch { return false }
-  })
+
 
   useEffect(() => {
     (async () => {
@@ -66,22 +52,9 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
       const email = user?.email
       const full = (user?.user_metadata as { full_name?: string } | undefined)?.full_name
       setUserName(full || email?.split('@')[0] || '')
-      setInfluencerAccess(canAccessInfluencerStudio(email))
-      setBrandLaunchAccess(canAccessBrandLaunch(email))
       setStudioAccess(canAccessStudio(email))
-      setBusinessCardAccess(canAccessBusinessCard(email))
-      setMotionAdsAccess(canAccessMotionAds(email))
     })()
   }, [])
-
-  // The "More tools" section remembers whether it was open (see the initial state above).
-  const toggleTools = () => {
-    setToolsOpen(o => {
-      const next = !o
-      try { localStorage.setItem('cf-sidebar-tools', next ? '1' : '0') } catch { /* private mode */ }
-      return next
-    })
-  }
 
   // N opens a new ad from anywhere (not while typing).
   useEffect(() => {
@@ -90,7 +63,7 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
       const el = e.target as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
       e.preventDefault()
-      router.push('/generate/ugc')
+      router.push('/dashboard')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -103,27 +76,6 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
     else document.documentElement.removeAttribute('data-screenshot')
   }
 
-  const toolItems: { href: string; label: string; icon: React.ReactNode; show: boolean; match?: string[] }[] = [
-    { href: '/campaigns', label: 'Campaigns', icon: <Icon.Calendar />, show: true },
-    { href: '/planner', label: 'Planner', icon: <Icon.Calendar />, show: true },
-    { href: '/generate/hooks', label: 'Hook batch', icon: <Icon.Grid />, show: true },
-    { href: '/generate/teardown', label: 'Ad teardown', icon: <EyeIcon />, show: true },
-    { href: '/influencers', label: 'Creators', icon: <UserIcon />, show: influencerAccess },
-    { href: '/scenes', label: 'Scenes', icon: <ImageIconSmall />, show: influencerAccess },
-    { href: '/generate/ugc', label: 'Video studio', icon: <Icon.Video />, show: true, match: ['/generate/ugc', '/generate/video', '/generate/screen-demo'] },
-    { href: '/generate/image', label: 'Image', icon: <Icon.Image />, show: true },
-    { href: '/generate/voice', label: 'Voiceover', icon: <Icon.Voice />, show: true },
-    { href: '/generate/social', label: 'Captions & social', icon: <Icon.Social />, show: true },
-    { href: '/editor', label: 'Video editor', icon: <Icon.Scissors />, show: true },
-    { href: '/generate/motion', label: 'Motion ads', icon: <Icon.Sparkle />, show: motionAdsAccess },
-    { href: '/ask', label: 'Chat', icon: <Icon.Ask />, show: true },
-    { href: '/studio', label: 'Studio', icon: <Icon.Sparkle />, show: studioAccess },
-    { href: '/brand-launch', label: 'Brand launch', icon: <Icon.Sparkle />, show: brandLaunchAccess },
-    { href: '/generate/business-card', label: 'Business card', icon: <Icon.Card />, show: businessCardAccess },
-  ]
-  const toolActive = (t: { href: string; match?: string[] }) => (t.match ?? [t.href]).some(isActive)
-  const anyToolActive = toolItems.some(t => t.show && toolActive(t))
-  const showTools = collapsed || toolsOpen || anyToolActive
 
   const link = (href: string, label: string, icon: React.ReactNode, active: boolean) => (
     <Link href={href} className={`nav-item ${active ? 'active' : ''}`} onClick={handleNavClick} title={collapsed ? label : undefined}>
@@ -168,7 +120,7 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
       )}
 
       <div className="rail-section" style={{ paddingTop: 2 }}>
-        <Link href="/generate/ugc" className="new-ad" onClick={handleNavClick} title="New ad (N)">
+        <Link href="/dashboard" className="new-ad" onClick={handleNavClick} title="New ad (N)">
           <PlusIcon />
           <span style={{ flex: 1 }}>New ad</span>
           <span className="kbd">N</span>
@@ -180,19 +132,11 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
         {link('/watchlist', 'Spy', <SpyIcon />, isActive('/watchlist'))}
         {link('/library', 'Library', <Icon.Library />, isActive('/library'))}
         {link('/analytics', 'Results', <Icon.TrendUp />, isActive('/analytics'))}
-        {influencerAccess && link('/generate/products', 'Products', <Icon.Package />, isActive('/generate/products'))}
-        {link('/settings/brand', 'Brand kit', <PaletteIcon />, isActive('/settings/brand'))}
-      </nav>
-
-      <div className="rail-section">
-        <button type="button" className="rail-label rail-toggle" onClick={toggleTools} aria-expanded={showTools}>
-          <span>More</span>
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: showTools ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }}><polyline points="9 18 15 12 9 6"/></svg>
+        <button type="button" className="nav-item" onClick={() => { handleNavClick(); openAllTools() }} title={collapsed ? 'All tools' : undefined}>
+          <GridIcon />
+          <span style={{ flex: 1, textAlign: 'left' }}>All tools</span>
         </button>
-        {showTools && toolItems.filter(t => t.show).map(t => (
-          <Fragment key={t.href}>{link(t.href, t.label, t.icon, toolActive(t))}</Fragment>
-        ))}
-      </div>
+      </nav>
 
       <div className="rail-footer">
         <div className="rail-credits" onClick={() => router.push('/settings/billing')} role="link" tabIndex={0}

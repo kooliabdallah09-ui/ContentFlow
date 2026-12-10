@@ -15,6 +15,7 @@ import { VisitTracker } from '@/components/VisitTracker'
 import { RenderWatcher } from '@/components/RenderWatcher'
 import { MobileHeader } from '@/components/mobile/MobileHeader'
 import { BottomNav } from '@/components/mobile/BottomNav'
+import { AllTools } from '@/components/AllTools'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { resolveMobileVariant, resolveMobileTitle } from '@/lib/page-meta'
 import "./globals.css";
@@ -333,6 +334,7 @@ function AppFrame({
         {children}
       </div>
       {showBottomNav ? <BottomNav /> : null}
+      <AllTools />
       {showLayout ? <OnboardingTour /> : null}
       {showLayout ? <RenderWatcher /> : null}
     </div>

@@ -2975,3 +2975,25 @@ html[data-ui="press"] main [style*="text-transform:uppercase"][style*="font-mono
 html[data-ui="press"] main [style*="font-style: italic"]:not(input):not(textarea),
 html[data-ui="press"] main em:not(.keep-em) { font-style: normal !important; font-family: inherit !important; }
 html[data-ui="press"] .page-meta { font-family: var(--font-sans); text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--ink-mute); }
+
+/* Imalaya: All tools panel (components/AllTools.tsx) */
+.at-scrim { position: fixed; inset: 0; z-index: 2147483000; background: rgba(0,0,0,.25); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.at-scrim.on { opacity: 1; pointer-events: auto; }
+.at-panel { position: fixed; top: 0; bottom: 0; left: 0; z-index: 2147483001; width: min(560px, 100%); background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; transform: translateX(-100%); visibility: hidden; transition: transform .25s cubic-bezier(.2,.8,.2,1), visibility .25s; }
+.at-panel.on { transform: none; visibility: visible; }
+.at-head { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+.at-head input { flex: 1; height: 38px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--bg); padding: 0 12px; font: inherit; font-size: 14px; color: var(--ink); outline: 0; }
+.at-head input:focus { border-color: var(--ink); }
+.at-x { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border); background: none; color: var(--ink-3); display: grid; place-items: center; cursor: pointer; }
+.at-x:hover { background: var(--hover); color: var(--ink); }
+.at-body { overflow-y: auto; padding: 4px 20px 28px; }
+.at-body h3 { margin: 20px 0 8px; font-size: 12.5px; font-weight: 500; color: var(--ink-mute); }
+.at-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.at-tool { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 10px; color: var(--ink); }
+.at-tool:hover { background: var(--hover); }
+.at-tool i { width: 34px; height: 34px; border-radius: 9px; background: var(--surface-2); display: grid; place-items: center; flex: none; color: var(--ink-2); }
+.at-tool b { display: block; font-size: 13.5px; font-weight: 500; }
+.at-tool small { display: block; font-size: 12px; color: var(--ink-mute); }
+.at-none { margin-top: 24px; font-size: 13.5px; color: var(--ink-mute); }
+@media (max-width: 720px) { .at-panel { bottom: 0; } .at-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .at-panel, .at-scrim { transition: none; } }

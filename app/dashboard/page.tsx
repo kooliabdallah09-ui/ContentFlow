@@ -1,11 +1,23 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+// Home = One box. A single request box with mode tabs; "+" attaches things,
+// "/" lists every tool, and Go hands the request to the right tool:
+//   Video ad  -> /generate/ugc (?url= when it's a product link, else prefill)
+//   Photos    -> /generate/image (prefill)
+//   Copy an ad-> /generate/teardown (drop the competitor's video there)
+//   Find ideas-> /watchlist (Spy)
+//   Plan      -> /campaigns
+// Below the box: what's rendering, recent ads, and Spy ads to remake.
+
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { DriveConnectBanner } from '@/components/DriveConnectBanner'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/auth'
+import { DriveConnectBanner } from '@/components/DriveConnectBanner'
 import { CREATE_OPTIONS } from '@/lib/create-options'
+import { openAllTools } from '@/lib/tools'
+import { useVisibleTools, ToolIcon } from '@/components/AllTools'
+import { daysLive, verdictFor, VERDICT_LABEL } from '@/lib/watchlist'
 
 interface LibraryItem {
   id: string
@@ -20,13 +32,46 @@ interface WatchedAd {
   id: string
   competitor: string
   platform: string | null
-  first_seen_at: string | null
+  thumb_url: string | null
+  first_seen_at: string
   died_at: string | null
-  teardown: { hook?: string } | null
+  teardown: { hook?: string; videoPrompt?: string } | null
+}
+
+type Mode = 'ad' | 'img' | 'copy' | 'spy' | 'plan'
+
+const ICON = {
+  phone: 'M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 17h2',
+  image: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 15l5-5 4 4 3-3 6 6',
+  copy: 'M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM5 15V5a2 2 0 0 1 2-2h10',
+  spy: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+  plan: 'M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 9h18',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  video: 'M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM22 8l-6 4 6 4z',
+  brand: 'M12 22a10 10 0 1 1 10-10c0 2.2-1.6 3.5-3.5 3.5H16a2 2 0 0 0-1.4 3.4A2 2 0 0 1 12 22z',
+  plus: 'M12 5v14M5 12h14',
+  up: 'M12 19V5M5 12l7-7 7 7',
+  grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+}
+
+const MODES: { id: Mode; label: string; icon: string; placeholder: string; go: string }[] = [
+  { id: 'ad', label: 'Video ad', icon: ICON.phone, placeholder: 'Paste a product link, or describe the ad you want', go: 'Make it' },
+  { id: 'img', label: 'Photos', icon: ICON.image, placeholder: 'Describe the shot: linen set on a beige background, morning light', go: 'Make photos' },
+  { id: 'copy', label: 'Copy an ad', icon: ICON.copy, placeholder: 'You’ll drop the competitor’s video on the next page. Add notes here if you like.', go: 'Continue' },
+  { id: 'spy', label: 'Find ideas', icon: ICON.spy, placeholder: 'See the competitor ads that keep running', go: 'Open Spy' },
+  { id: 'plan', label: 'Plan', icon: ICON.plan, placeholder: 'Plan a month of posts, e.g. 3 a week for my linen set', go: 'Plan it' },
+]
+
+const COST: Record<Mode, string | undefined> = {
+  ad: CREATE_OPTIONS.find(o => o.href === '/generate/ugc')?.cost,
+  img: CREATE_OPTIONS.find(o => o.href === '/generate/image')?.cost,
+  copy: 'free',
+  spy: 'free',
+  plan: CREATE_OPTIONS.find(o => o.href === '/campaigns')?.cost,
 }
 
 const DEMO = 'https://hqtlrfpzgrflbnkxxvhm.supabase.co/storage/v1/object/public/ugc-assets/demo/'
-const EXAMPLE_URLS = ['allbirds.com/products/tree-runner', 'gymshark.com/products/crest-hoodie', 'ridge.com/products/wallet', 'yourstore.com/products/best-seller']
+const isUrl = (s: string) => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(s.trim()) && !/\s/.test(s.trim())
 
 function timeAgo(iso: string) {
   const secs = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
@@ -37,335 +82,373 @@ function timeAgo(iso: string) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
-function daysBetween(from: string | null, to: string | null) {
-  if (!from) return 0
-  const end = to ? new Date(to).getTime() : Date.now()
-  return Math.max(0, Math.floor((end - new Date(from).getTime()) / 86_400_000))
-}
-
-// Example product links type themselves into the empty field.
-function TypedExample() {
-  const [text, setText] = useState('')
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const t = setTimeout(() => setText(EXAMPLE_URLS[0]), 0)
-      return () => clearTimeout(t)
-    }
-    let u = 0, i = 0, deleting = false
-    let timer: ReturnType<typeof setTimeout>
-    const tick = () => {
-      const s = EXAMPLE_URLS[u]
-      setText(s.slice(0, i))
-      if (!deleting && i < s.length) { i++; timer = setTimeout(tick, 45 + Math.random() * 50) }
-      else if (!deleting) { deleting = true; timer = setTimeout(tick, 2200) }
-      else if (i > 0) { i--; timer = setTimeout(tick, 18) }
-      else { deleting = false; u = (u + 1) % EXAMPLE_URLS.length; timer = setTimeout(tick, 350) }
-    }
-    timer = setTimeout(tick, 0)
-    return () => clearTimeout(timer)
-  }, [])
-  return <span className="imh-typed">{text}<span className="imh-caret" /></span>
-}
-
-// The box starts at 9:16 (what most ads are) and switches to the media's own
-// shape once it loads, so a 1:1 or 4:5 ad isn't cropped into the wrong frame.
+// The box starts at 9:16 and takes the media's real shape once it loads.
 function fitBox(el: HTMLElement, w: number, h: number) {
   if (w > 0 && h > 0 && el.parentElement) el.parentElement.style.aspectRatio = `${w} / ${h}`
 }
 
-function ThumbMedia({ item }: { item: LibraryItem }) {
-  const src = item.metadata?.video || item.storage_url
-  const isVideo = !!src && /\.(mp4|mov|webm)(\?|$)/i.test(src)
-  const img = item.metadata?.image || (!isVideo ? item.storage_url : '')
-  if (isVideo) return <video src={`${src}#t=0.5`} muted loop playsInline preload="metadata" onLoadedMetadata={e => fitBox(e.currentTarget, e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />
-  if (img && /^https?:\/\//.test(img)) return <img src={img} alt="" loading="lazy" onLoad={e => fitBox(e.currentTarget, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} onError={e => { e.currentTarget.style.display = 'none' }} />
-  return null
+function Thumb({ src: raw, poster }: { src?: string | null; poster?: string | null }) {
+  const src = raw || poster || ''
+  if (!src || !/^(https?:|data:)/.test(src)) return null
+  if (/\.(mp4|mov|webm)(\?|$)/i.test(src)) {
+    return <video src={`${src}#t=0.5`} muted loop playsInline preload="metadata" onLoadedMetadata={e => fitBox(e.currentTarget, e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" loading="lazy" onLoad={e => fitBox(e.currentTarget, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} onError={e => { e.currentTarget.style.display = 'none' }} />
 }
 
-const UGC_COST = CREATE_OPTIONS.find(o => o.href === '/generate/ugc')?.cost ?? ''
+const focusBox = () => { if (typeof document !== 'undefined') (document.getElementById('ob-q') as HTMLTextAreaElement | null)?.focus() }
 
-export default function DashboardPage() {
+function prefill(text: string) {
+  try { if (text.trim()) sessionStorage.setItem('chatPrefillTopic', text.trim().slice(0, 1500)) } catch { /* storage full */ }
+}
+
+export default function HomePage() {
   const router = useRouter()
-  const [userName, setUserName] = useState('')
-  const [recentItems, setRecentItems] = useState<LibraryItem[]>([])
+  const tools = useVisibleTools()
+  const [mode, setMode] = useState<Mode>('ad')
+  const [text, setText] = useState('')
+  const [product, setProduct] = useState<string | null>(null)
+  const [plusOpen, setPlusOpen] = useState(false)
+  const [hi, setHi] = useState(0)
+  const [recent, setRecent] = useState<LibraryItem[]>([])
   const [rendering, setRendering] = useState<LibraryItem[]>([])
-  const [recentLoading, setRecentLoading] = useState(true)
-  const [hooks, setHooks] = useState<WatchedAd[]>([])
-  const [url, setUrl] = useState('')
-  const [focused, setFocused] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  const hours = new Date().getHours()
-  const greeting = hours < 12 ? 'Good morning' : hours < 18 ? 'Good afternoon' : 'Good evening'
+  const [spy, setSpy] = useState<WatchedAd[]>([])
+  const [loading, setLoading] = useState(true)
+  const current = MODES.find(m => m.id === mode)!
 
   useEffect(() => {
     const supabase = getSupabase()
     if (!supabase) return
-
-    supabase.auth.getUser().then(({ data }: { data: { user: { user_metadata?: { full_name?: string }; email?: string } | null } }) => {
-      const name = data.user?.user_metadata?.full_name || data.user?.email?.split('@')[0]
-      if (name) setUserName(name)
-    })
-
     supabase.auth.getSession().then(async ({ data }: { data: { session: { access_token?: string } | null } }) => {
       const token = data.session?.access_token
-      if (!token) { setRecentLoading(false); return }
+      if (!token) { setLoading(false); return }
       const headers = { Authorization: `Bearer ${token}` }
-
-      const [libRes, watchRes] = await Promise.allSettled([
-        fetch('/api/library', { headers }),
-        fetch('/api/watchlist', { headers }),
-      ])
-
+      const [libRes, watchRes] = await Promise.allSettled([fetch('/api/library', { headers }), fetch('/api/watchlist', { headers })])
       if (libRes.status === 'fulfilled' && libRes.value.ok) {
         const { items } = await libRes.value.json() as { items?: LibraryItem[] }
         const all = items || []
-        const recentCutoff = Date.now() - 3 * 3_600_000
-        setRendering(all.filter(i => i.status === 'generating' && new Date(i.created_at).getTime() > recentCutoff).slice(0, 4))
-        setRecentItems(all.filter(i => i.status === 'completed' || i.status === 'ready').slice(0, 8))
+        const cutoff = Date.now() - 3 * 3_600_000
+        setRendering(all.filter(i => i.status === 'generating' && new Date(i.created_at).getTime() > cutoff).slice(0, 3))
+        const done = all.filter(i => i.status === 'completed' || i.status === 'ready')
+        setRecent(done.slice(0, 5))
+        const last = all.find(i => i.metadata?.productName)?.metadata?.productName
+        if (last) setProduct(last)
       }
       if (watchRes.status === 'fulfilled' && watchRes.value.ok) {
         const { ads } = await watchRes.value.json() as { ads?: WatchedAd[] }
-        setHooks((ads || []).filter(a => !a.died_at && a.teardown?.hook).slice(0, 4))
+        setSpy((ads || []).filter(a => !a.died_at).sort((a, b) => daysLive(b.first_seen_at) - daysLive(a.first_seen_at)).slice(0, 5))
       }
-      setRecentLoading(false)
+      setLoading(false)
     })
   }, [])
 
-  const generate = () => {
-    const raw = url.trim()
-    if (!raw) { inputRef.current?.focus(); return }
-    const full = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
-    router.push(`/generate/ugc?url=${encodeURIComponent(full)}`)
+  // "/" at the start of the box lists tools, filtered by what follows.
+  const slashOpen = text.startsWith('/')
+  const slashList = useMemo(() => {
+    if (!slashOpen) return []
+    const term = text.slice(1).trim().toLowerCase()
+    return tools.filter(t => !term || `${t.id} ${t.label}`.toLowerCase().includes(term)).slice(0, 6)
+  }, [slashOpen, text, tools])
+
+  function remake(ad: WatchedAd) {
+    try {
+      if (ad.teardown?.videoPrompt) sessionStorage.setItem('chatPrefillTopic', String(ad.teardown.videoPrompt).slice(0, 1500))
+      sessionStorage.setItem('analyzerBreakdown', JSON.stringify(ad.teardown))
+    } catch { /* storage full */ }
+    router.push('/generate/ugc')
   }
 
-  const first = userName.split(/[\s._-]+/)[0] || ''
-  const displayName = first ? first.charAt(0).toUpperCase() + first.slice(1) : ''
-  // New user = finished loading and has never made an ad.
-  const isNew = !recentLoading && recentItems.length === 0 && rendering.length === 0
-  const job = rendering[0]
+  function go() {
+    if (slashOpen) { const t = slashList[hi]; if (t) router.push(t.href); return }
+    const raw = text.trim()
+    const withProduct = product && raw && !raw.toLowerCase().includes(product.toLowerCase()) ? `${raw}\nProduct: ${product}` : raw || (product ? `An ad for ${product}` : '')
+    switch (mode) {
+      case 'ad':
+        if (raw && isUrl(raw)) { router.push(`/generate/ugc?url=${encodeURIComponent(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`)}`); return }
+        if (!raw && !product) { focusBox(); return }
+        prefill(withProduct); router.push('/generate/ugc'); return
+      case 'img': prefill(withProduct); router.push('/generate/image'); return
+      case 'copy': router.push('/generate/teardown'); return
+      case 'spy': router.push('/watchlist'); return
+      case 'plan': prefill(withProduct); router.push('/campaigns'); return
+    }
+  }
+
+  const suggestions: { label: string; run: () => void }[] = []
+  if (spy[0]) suggestions.push({ label: `Remake ${spy[0].competitor}’s ${daysLive(spy[0].first_seen_at)}-day ad`, run: () => remake(spy[0]) })
+  if (product) {
+    suggestions.push({ label: `3 hooks for ${product}`, run: () => { setMode('ad'); setText(`3 different hooks for ${product}`); focusBox() } })
+    suggestions.push({ label: `${product} on a clean background`, run: () => { setMode('img'); setText(`${product} on a clean beige background, soft morning light`); focusBox() } })
+  } else {
+    suggestions.push({ label: 'I have a product link', run: () => { setMode('ad'); setText(''); focusBox() } })
+    suggestions.push({ label: 'Copy a competitor’s ad', run: () => setMode('copy') })
+  }
+  suggestions.push({ label: 'What’s working in my niche?', run: () => router.push('/watchlist') })
+
+  const canCreators = tools.some(t => t.id === 'creators')
+  const attach = [
+    { label: 'Product link', sub: 'Shopify, TikTok Shop, Amazon', icon: ICON.link, run: () => { setMode('ad'); setText('https://'); focusBox() } },
+    { label: 'Product photos', sub: 'Make photos from your shots', icon: ICON.image, run: () => router.push('/generate/image') },
+    { label: 'A competitor’s video', sub: 'We break it down and remake it', icon: ICON.video, run: () => router.push('/generate/teardown') },
+    ...(canCreators ? [{ label: 'A creator', sub: 'Your saved AI faces', icon: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0', run: () => router.push('/influencers') }] : []),
+    { label: 'Brand kit', sub: 'Logo, colours, voice', icon: ICON.brand, run: () => router.push('/settings/brand') },
+  ]
+
+  const showFeed = rendering.length > 0 || recent.length > 0
+  const cost = COST[mode]
 
   return (
-    <main className="content imh">
-      {isNew ? (
-        <>
-          <h1 className="imh-h1">Make your first ad</h1>
-          <p className="imh-sub">Paste a product link. We handle the rest.</p>
-          <ol className="imh-steps" aria-label="How it works">
-            <li className="on"><i>1</i><b>Paste a link</b></li>
-            <li><i>2</i><b>Pick a hook</b></li>
-            <li><i>3</i><b>Get your video</b></li>
-          </ol>
-        </>
-      ) : (
-        <h1 className="imh-h1">{greeting}{displayName ? `, ${displayName}` : ''}</h1>
+    <main className="content ob">
+      {(rendering.length > 0 || spy[0]) && (
+        <div className="ob-strip">
+          {rendering.length > 0 && <Link href="/library" className="ob-pill"><span className="ob-live" /><b>{rendering.length} rendering</b></Link>}
+          {spy[0] && <Link href="/watchlist" className="ob-pill">Spy: <b>{spy[0].competitor} ad at {daysLive(spy[0].first_seen_at)} days</b></Link>}
+        </div>
       )}
 
-      <div className="imh-grid">
-        <form className="imh-card imh-compose" onSubmit={e => { e.preventDefault(); generate() }}>
-          <label htmlFor="imh-url" className="imh-label">Product link</label>
-          <div className={`imh-input${focused ? ' focus' : ''}`} onClick={() => inputRef.current?.focus()}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
-            <span className="imh-field">
-              <input
-                id="imh-url"
-                ref={inputRef}
-                value={url}
-                onChange={e => setUrl(e.target.value)}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                inputMode="url"
-                autoComplete="off"
-                spellCheck={false}
-              />
-              {!url && !focused && <TypedExample />}
-              {!url && focused && <span className="imh-typed imh-hint">Shopify, TikTok Shop or Amazon link</span>}
-            </span>
+      <section className="ob-hero">
+        <h1>What do you want to make?</h1>
+        <p>Paste a product link or describe it. Imalaya picks the right tool.</p>
+
+        <div className="ob-modes-wrap">
+          <div className="ob-modes" role="tablist" aria-label="What are you making">
+            {MODES.map(m => (
+              <button key={m.id} role="tab" aria-selected={mode === m.id} className={mode === m.id ? 'on' : ''}
+                onClick={() => { setMode(m.id); if (text.startsWith('/')) setText(''); focusBox() }}>
+                <ToolIcon d={m.icon} size={15} />{m.label}
+              </button>
+            ))}
           </div>
-          <div className="imh-row">
-            <span className="imh-chip">Format <b>9:16</b></span>
-            <span className="imh-chip">Length <b>10s</b></span>
-            <span className="imh-chip">Voice <b>On</b></span>
-            <span className="imh-sp" />
-            <span className="imh-cost">{UGC_COST.replace(' cr', ' credits')}</span>
-            <button type="submit" className="imh-btn">Generate</button>
+        </div>
+
+        <form className="ob-box" onSubmit={e => { e.preventDefault(); go() }}>
+          <textarea
+            id="ob-q"
+            value={text}
+            onChange={e => { setText(e.target.value); setHi(0) }}
+            onKeyDown={e => {
+              if (slashOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                e.preventDefault(); setHi(h => (h + (e.key === 'ArrowDown' ? 1 : -1) + slashList.length) % Math.max(1, slashList.length)); return
+              }
+              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go() }
+              if (e.key === 'Escape' && slashOpen) setText('')
+            }}
+            placeholder={current.placeholder}
+            aria-label="Your request"
+            rows={3}
+          />
+          <div className="ob-foot">
+            <div className="ob-plus-wrap">
+              <button type="button" className="ob-ib" aria-label="Add to your request" aria-expanded={plusOpen} onClick={() => setPlusOpen(o => !o)}>
+                <ToolIcon d={ICON.plus} />
+              </button>
+              {plusOpen && (
+                <>
+                  <div className="ob-click-away" onClick={() => setPlusOpen(false)} />
+                  <div className="ob-pop ob-attach" role="menu">
+                    <div className="ob-pop-l">Add to your request</div>
+                    {attach.map(a => (
+                      <button type="button" key={a.label} role="menuitem" className="ob-row" onClick={() => { setPlusOpen(false); a.run() }}>
+                        <i><ToolIcon d={a.icon} /></i><span><b>{a.label}</b><small>{a.sub}</small></span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+            {product && (mode === 'ad' || mode === 'img' || mode === 'plan') && (
+              <span className="ob-chip" title="Your last product. Remove it to start fresh.">
+                <ToolIcon d="M20.6 9L12 2 3.4 9 12 22z" size={14} /><b>{product}</b>
+                <button type="button" aria-label={`Remove ${product}`} onClick={() => setProduct(null)}>✕</button>
+              </span>
+            )}
+            {mode === 'ad' && <span className="ob-chip ob-hide-s">Format <b>9:16</b></span>}
+            <span className="ob-sp" />
+            {cost && <span className="ob-cost">{cost === 'free' ? 'Free' : cost.replace(' cr', ' credits')}</span>}
+            <button type="submit" className="ob-send" aria-label={current.go} title={current.go}><ToolIcon d={ICON.up} /></button>
           </div>
-          <div className="imh-alt">
-            <span>Or start from</span>
-            <Link href="/generate/ugc">A product photo</Link>
-            <Link href="/generate/teardown">A competitor&apos;s ad</Link>
-            <Link href="/generate/image">Product shots</Link>
-          </div>
+
+          {slashOpen && (
+            <div className="ob-pop ob-slash" role="listbox">
+              <div className="ob-pop-l">Tools · ↑↓ to move, Enter to open</div>
+              {slashList.map((t, i) => (
+                <Link key={t.id} href={t.href} role="option" aria-selected={i === hi} className={`ob-row${i === hi ? ' hi' : ''}`} onMouseEnter={() => setHi(i)}>
+                  <i><ToolIcon d={t.icon} /></i><span><b>/{t.id}</b> <small>{t.label}</small></span>
+                </Link>
+              ))}
+              {!slashList.length && <div className="ob-none">No tool called “{text.slice(1)}”</div>}
+              <button type="button" className="ob-row" onClick={() => { setText(''); openAllTools() }}>
+                <i><ToolIcon d={ICON.grid} /></i><span><b>All tools</b> <small>{tools.length} tools</small></span>
+              </button>
+            </div>
+          )}
         </form>
 
-        {job ? (
-          <Link href="/library" className="imh-card imh-side">
-            <div className="imh-media"><ThumbMedia item={job} /><span className="imh-tag">Rendering</span></div>
-            <div className="imh-cap">
-              <b>{job.metadata?.productName || 'Your ad'}</b>
-              Started {timeAgo(job.created_at)}{rendering.length > 1 ? ` · ${rendering.length - 1} more` : ''}
-              <div className="imh-prog"><i /></div>
+        <div className="ob-hints">
+          {suggestions.slice(0, 4).map(s => <button type="button" key={s.label} onClick={s.run}>{s.label}</button>)}
+        </div>
+        <div className="ob-under">
+          <span>Type <kbd>/</kbd> for a tool</span>
+          <button type="button" onClick={openAllTools}>See all {tools.length} tools</button>
+        </div>
+      </section>
+
+      <div className="ob-feed">
+        <DriveConnectBanner />
+
+        {showFeed && (
+          <>
+            <div className="ob-sec"><h2>Pick up where you left off</h2><Link href="/library">Library</Link></div>
+            <div className="ob-cont">
+              {rendering.map(r => (
+                <Link key={r.id} href="/library" className="ob-ccard">
+                  <div className="ob-media"><Thumb src={r.metadata?.video || r.storage_url} poster={r.metadata?.image} /></div>
+                  <div className="ob-cbody"><small>Rendering · started {timeAgo(r.created_at)}</small><b>{r.metadata?.productName || 'Your ad'}</b><div className="ob-prog"><i /></div></div>
+                </Link>
+              ))}
+              {recent.slice(0, Math.max(0, 3 - rendering.length)).map(r => (
+                <Link key={r.id} href="/library" className="ob-ccard">
+                  <div className="ob-media"><Thumb src={r.metadata?.video || r.storage_url} poster={r.metadata?.image} /></div>
+                  <div className="ob-cbody"><small>Finished {timeAgo(r.created_at)}</small><b>{r.metadata?.productName || r.content_type || 'Untitled'}</b></div>
+                </Link>
+              ))}
             </div>
-          </Link>
-        ) : (
-          <div className="imh-card imh-side">
-            <div className="imh-media">
-              <video src={`${DEMO}ugc-1.mp4`} muted autoPlay loop playsInline onLoadedMetadata={e => fitBox(e.currentTarget, e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />
-              <span className="imh-tag">Example</span>
+          </>
+        )}
+
+        <div className="ob-sec"><h2>Working right now</h2><Link href="/watchlist">Open Spy</Link></div>
+        {spy.length > 0 ? (
+          <div className="ob-vids">
+            {spy.map(ad => {
+              const days = daysLive(ad.first_seen_at)
+              return (
+                <button key={ad.id} type="button" className="ob-vid" onClick={() => remake(ad)}>
+                  <div className="ob-media"><Thumb src={ad.thumb_url} /><span className="ob-tag">{days} days</span><span className="ob-use">Remake for me</span></div>
+                  <b>{ad.competitor}</b><small>{VERDICT_LABEL[verdictFor(ad.first_seen_at, ad.died_at)]}</small>
+                </button>
+              )
+            })}
+          </div>
+        ) : !loading && (
+          <div className="ob-empty">
+            <div className="ob-media ob-empty-media"><video src={`${DEMO}ugc-1.mp4`} muted autoPlay loop playsInline /></div>
+            <div>
+              <b>Copy what already works</b>
+              <p>Break down a competitor’s ad and add it to Spy. Ads that keep running show up here, ready to remake for your product.</p>
+              <Link href="/generate/teardown">Break down an ad</Link>
             </div>
-            <div className="imh-cap"><b>Made from one link</b>Ready in a few minutes</div>
           </div>
         )}
       </div>
 
-      <DriveConnectBanner />
-
-      <div className="imh-sec">
-        <h2>Hooks worth copying</h2>
-        <Link href="/watchlist">Open Spy</Link>
-      </div>
-      {hooks.length > 0 ? (
-        <div className="imh-hooks">
-          {hooks.map(ad => (
-            <div key={ad.id} className="imh-card imh-hook">
-              <div className="imh-hook-top">
-                <span>{ad.competitor}{ad.platform ? ` · ${ad.platform}` : ''}</span>
-                <span className="imh-up">{daysBetween(ad.first_seen_at, ad.died_at)}d live</span>
-              </div>
-              <p>“{String(ad.teardown?.hook).slice(0, 120)}”</p>
-              <Link href={`/generate/ugc?hook=${encodeURIComponent(String(ad.teardown?.hook).slice(0, 300))}`} className="imh-use">Use this hook</Link>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="imh-empty">
-          Save competitor ads in Spy. The hooks that keep running show up here.
-          <Link href="/generate/teardown">Break down an ad</Link>
-        </div>
-      )}
-
-      {!isNew && (
-        <>
-          <div className="imh-sec">
-            <h2>Your ads</h2>
-            <Link href="/library">Library</Link>
-          </div>
-          {recentLoading ? (
-            <div className="imh-vids">{[0, 1, 2, 3].map(i => <div key={i} className="imh-media imh-skel" />)}</div>
-          ) : (
-            <div className="imh-vids">
-              {recentItems.map(item => (
-                <Link key={item.id} href="/library" className="imh-vid"
-                  onMouseEnter={e => e.currentTarget.querySelector('video')?.play().catch(() => {})}
-                  onMouseLeave={e => e.currentTarget.querySelector('video')?.pause()}>
-                  <div className="imh-media"><ThumbMedia item={item} /></div>
-                  <div className="imh-vt">{item.metadata?.productName || item.content_type || 'Untitled'}</div>
-                  <div className="imh-vs">{timeAgo(item.created_at)}</div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </>
-      )}
-
       <style>{`
-        .imh { max-width: 1240px; margin: 0 auto; width: 100%; }
-        .imh-h1 { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.03em; }
-        .imh-sub { margin: 6px 0 0; font-size: 15px; color: var(--ink-3); }
-        .imh-steps { display: flex; gap: 24px; margin: 20px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-mute); }
-        .imh-steps li { display: flex; align-items: center; gap: 8px; }
-        .imh-steps i { font-style: normal; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border-strong); display: grid; place-items: center; font-size: 11px; }
-        .imh-steps b { font-weight: 400; }
-        .imh-steps .on { color: var(--ink); }
-        .imh-steps .on b { font-weight: 500; }
-        .imh-steps .on i { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+        .ob { max-width: 1120px; margin: 0 auto; width: 100%; }
+        .ob-strip { display: flex; gap: 8px; flex-wrap: wrap; }
+        .ob-pill { height: 30px; padding: 0 11px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
+        .ob-pill b { color: var(--ink); font-weight: 500; }
+        .ob-pill:hover { border-color: var(--border-strong); }
+        .ob-live { width: 7px; height: 7px; border-radius: 50%; background: var(--good); animation: ob-pulse 1.6s infinite; }
+        @keyframes ob-pulse { 50% { opacity: .35; } }
 
-        .imh-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); }
-        .imh-grid { display: grid; grid-template-columns: minmax(0, 1fr) 210px; align-items: start; gap: 20px; margin: 28px 0 16px; }
-        .imh-compose { padding: 24px; display: flex; flex-direction: column; }
-        .imh-label { font-size: 13px; color: var(--ink-3); font-weight: 500; }
-        .imh-input { display: flex; align-items: center; gap: 10px; height: 48px; margin-top: 8px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--bg); cursor: text; transition: border-color .15s, box-shadow .15s; }
-        .imh-input.focus { border-color: var(--ink); box-shadow: 0 0 0 3px var(--surface-2); }
-        .imh-input svg { color: var(--ink-mute); flex-shrink: 0; }
-        .imh-field { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; }
-        .imh-field input { position: absolute; inset: 0; width: 100%; background: transparent; border: 0 !important; outline: 0 !important; box-shadow: none !important; padding: 0; color: var(--ink); font: inherit; font-size: 14.5px; }
-        .imh-typed { font-size: 14.5px; color: var(--ink-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-        .imh-hint { color: var(--ink-fade); }
-        .imh-caret { display: inline-block; width: 1.5px; height: 17px; background: var(--ink); margin-left: 1px; vertical-align: -3px; animation: imh-blink 1s steps(1) infinite; }
-        @keyframes imh-blink { 50% { opacity: 0; } }
-        .imh-row { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
-        .imh-chip { height: 32px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--border); font-size: 13px; color: var(--ink-3); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-        .imh-chip b { color: var(--ink); font-weight: 500; }
-        .imh-sp { flex: 1; }
-        .imh-cost { font-size: 13px; color: var(--ink-mute); white-space: nowrap; }
-        .imh-btn { height: 38px; padding: 0 18px; border-radius: 8px; border: 0; background: var(--ink); color: var(--on-ink); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
-        .imh-btn:hover { opacity: .88; }
-        .imh-alt { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); font-size: 13px; color: var(--ink-mute); }
-        .imh-alt a { color: var(--ink-2); }
-        .imh-alt a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+        .ob-hero { display: flex; flex-direction: column; align-items: center; padding-top: 9vh; }
+        .ob-hero h1 { margin: 0; font-size: 34px; line-height: 1.15; font-weight: 600; letter-spacing: -0.035em; text-align: center; }
+        .ob-hero > p { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); text-align: center; }
+        .ob-modes-wrap { max-width: 100%; margin-top: 26px; }
+        .ob-modes { display: flex; gap: 4px; padding: 3px; border-radius: 11px; background: var(--surface-2); overflow-x: auto; scrollbar-width: none; }
+        .ob-modes button { height: 32px; padding: 0 13px; border-radius: 8px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink-3); display: flex; align-items: center; gap: 7px; white-space: nowrap; cursor: pointer; flex: none; }
+        .ob-modes button:hover { color: var(--ink); }
+        .ob-modes button.on { background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-sm); }
 
-        .imh-side { overflow: hidden; display: flex; flex-direction: column; color: inherit; }
-        .imh-media { position: relative; background: var(--surface-2); overflow: hidden; }
-        .imh-media video, .imh-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-        .imh-media { aspect-ratio: 9 / 16; }
-        .imh-side .imh-media { width: 100%; }
-        .imh-tag { position: absolute; top: 10px; left: 10px; font-size: 12px; padding: 3px 8px; border-radius: 6px; background: var(--surface); color: var(--ink); }
-        .imh-cap { padding: 12px 14px; font-size: 13px; color: var(--ink-3); }
-        .imh-cap b { display: block; color: var(--ink); font-weight: 500; }
-        .imh-prog { height: 4px; border-radius: 4px; background: var(--surface-2); margin-top: 8px; overflow: hidden; }
-        .imh-prog i { display: block; height: 100%; width: 40%; background: var(--ink); border-radius: 4px; animation: imh-slide 1.6s ease-in-out infinite alternate; }
-        @keyframes imh-slide { to { margin-left: 60%; } }
+        .ob-box { position: relative; width: min(720px, 100%); margin-top: 12px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 16px; box-shadow: var(--shadow-lg); transition: border-color .15s; }
+        .ob-box:focus-within { border-color: var(--ink-dim); }
+        .ob-box textarea { display: block; width: 100%; min-height: 86px; resize: none; border: 0 !important; outline: 0 !important; box-shadow: none !important; background: transparent; font: inherit; font-size: 15.5px; line-height: 1.5; color: var(--ink); padding: 18px 18px 0; }
+        .ob-box textarea::placeholder { color: var(--ink-mute); }
+        .ob-foot { display: flex; align-items: center; gap: 6px; padding: 12px; }
+        .ob-sp { flex: 1; }
+        .ob-ib { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border); background: none; color: var(--ink-3); display: grid; place-items: center; cursor: pointer; }
+        .ob-ib:hover, .ob-ib[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+        .ob-chip { height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border); font-size: 12.5px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; max-width: 220px; }
+        .ob-chip b { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+        .ob-chip button { border: 0; background: none; color: var(--ink-mute); cursor: pointer; font-size: 11px; padding: 0 0 0 2px; }
+        .ob-chip button:hover { color: var(--ink); }
+        .ob-cost { font-size: 12.5px; color: var(--ink-mute); margin-right: 4px; white-space: nowrap; }
+        .ob-send { width: 36px; height: 36px; border-radius: 10px; border: 0; background: var(--ink); color: var(--on-ink); display: grid; place-items: center; cursor: pointer; }
+        .ob-send:hover { opacity: .88; }
 
-        .imh-sec { display: flex; align-items: baseline; justify-content: space-between; margin: 40px 0 14px; }
-        .imh-sec h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.015em; }
-        .imh-sec a { font-size: 13px; color: var(--ink-3); }
-        .imh-sec a:hover { color: var(--ink); }
+        .ob-plus-wrap { position: relative; }
+        .ob-click-away { position: fixed; inset: 0; z-index: 29; }
+        .ob-pop { position: absolute; z-index: 30; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 6px; }
+        .ob-attach { left: 0; bottom: calc(100% + 8px); width: 300px; }
+        .ob-slash { left: 0; right: 0; top: calc(100% + 8px); }
+        .ob-pop-l { font-size: 11.5px; color: var(--ink-mute); padding: 8px 10px 4px; }
+        .ob-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border-radius: 9px; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+        .ob-row:hover, .ob-row.hi { background: var(--hover); }
+        .ob-row i { width: 30px; height: 30px; border-radius: 8px; background: var(--surface-2); display: grid; place-items: center; flex: none; color: var(--ink-2); }
+        .ob-row b { font-weight: 500; font-size: 13.5px; }
+        .ob-row small { font-size: 12.5px; color: var(--ink-mute); }
+        .ob-attach .ob-row b, .ob-attach .ob-row small { display: block; }
+        .ob-none { padding: 8px 10px; font-size: 13px; color: var(--ink-mute); }
 
-        .imh-hooks { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
-        .imh-hook { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-        .imh-hook-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--ink-mute); }
-        .imh-up { color: var(--good); white-space: nowrap; }
-        .imh-hook p { margin: 0; flex: 1; font-size: 15px; line-height: 1.4; font-weight: 500; letter-spacing: -0.01em; color: var(--ink); }
-        .imh-use { align-self: flex-start; font-size: 13px; font-weight: 500; color: var(--ink); padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border); }
-        .imh-use:hover { background: var(--hover); }
-        .imh-empty { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 18px 20px; border: 1px dashed var(--border-strong); border-radius: 12px; font-size: 13.5px; color: var(--ink-3); }
-        .imh-empty a { color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+        .ob-hints { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 14px; max-width: 760px; }
+        .ob-hints button { height: 32px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); font: inherit; font-size: 13px; color: var(--ink-3); cursor: pointer; white-space: nowrap; }
+        .ob-hints button:hover { color: var(--ink); border-color: var(--border-strong); }
+        .ob-under { display: flex; gap: 16px; margin-top: 14px; font-size: 12.5px; color: var(--ink-mute); }
+        .ob-under kbd { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+        .ob-under button { border: 0; background: none; font: inherit; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); cursor: pointer; padding: 0; }
+        .ob-under button:hover { color: var(--ink); }
 
-        .imh-vids { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
-        .imh-vid { display: block; min-width: 0; color: inherit; }
-        .imh-vids { align-items: start; }
-        .imh-vids .imh-media { border-radius: 10px; }
-        .imh-vid .imh-media img, .imh-vid .imh-media video { transition: transform .4s ease; }
-        .imh-vid:hover .imh-media img, .imh-vid:hover .imh-media video { transform: scale(1.03); }
-        .imh-vt { margin-top: 10px; font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .imh-vs { font-size: 12.5px; color: var(--ink-mute); margin-top: 1px; }
-        .imh-skel { animation: imh-pulse 1.4s ease-in-out infinite; }
-        @keyframes imh-pulse { 50% { opacity: .55; } }
-        @media (prefers-reduced-motion: reduce) { .imh-caret, .imh-prog i, .imh-skel { animation: none; } }
+        .ob-feed { margin-top: 64px; }
+        .ob-sec { display: flex; align-items: baseline; justify-content: space-between; margin: 36px 0 12px; }
+        .ob-sec h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
+        .ob-sec a { font-size: 13px; color: var(--ink-3); }
+        .ob-sec a:hover { color: var(--ink); }
+        .ob-media { position: relative; aspect-ratio: 9 / 16; overflow: hidden; background: var(--surface-2); }
+        .ob-media img, .ob-media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+        .ob-cont { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+        .ob-ccard { display: flex; gap: 12px; align-items: center; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; color: inherit; }
+        .ob-ccard:hover { border-color: var(--border-strong); }
+        .ob-ccard .ob-media { width: 44px; border-radius: 7px; flex: none; }
+        .ob-cbody { flex: 1; min-width: 0; }
+        .ob-cbody small { display: block; font-size: 11.5px; color: var(--ink-mute); }
+        .ob-cbody b { display: block; font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ob-prog { height: 4px; border-radius: 4px; background: var(--surface-2); margin-top: 6px; overflow: hidden; }
+        .ob-prog i { display: block; height: 100%; width: 40%; background: var(--ink); animation: ob-slide 1.6s ease-in-out infinite alternate; }
+        @keyframes ob-slide { to { margin-left: 60%; } }
+        .ob-vids { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; align-items: start; }
+        .ob-vid { display: block; min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+        .ob-vid .ob-media { border-radius: 10px; }
+        .ob-vid b { display: block; margin-top: 8px; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ob-vid small { font-size: 12px; color: var(--ink-mute); }
+        .ob-tag { position: absolute; top: 8px; left: 8px; font-size: 11.5px; padding: 2px 7px; border-radius: 6px; background: var(--surface); color: var(--ink); }
+        .ob-use { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 30px; border-radius: 7px; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 500; display: grid; place-items: center; opacity: 0; transition: opacity .15s; }
+        .ob-vid:hover .ob-use, .ob-vid:focus-visible .ob-use { opacity: 1; }
+        .ob-empty { display: flex; gap: 18px; align-items: center; padding: 16px; border: 1px dashed var(--border-strong); border-radius: 12px; }
+        .ob-empty-media { width: 72px; border-radius: 8px; flex: none; }
+        .ob-empty b { display: block; font-size: 14px; font-weight: 600; }
+        .ob-empty p { margin: 4px 0 8px; font-size: 13.5px; color: var(--ink-3); max-width: 520px; }
+        .ob-empty a { font-size: 13px; font-weight: 500; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+        @media (prefers-reduced-motion: reduce) { .ob-live, .ob-prog i { animation: none; } }
 
-        @media (max-width: 1100px) {
-          .imh-grid { grid-template-columns: 1fr; }
-          .imh-side { flex-direction: row; }
-          .imh-side .imh-media { flex: 0 0 90px; width: 90px; }
-          .imh-cap { align-self: center; padding: 14px 18px; }
-        }
+        @media (max-width: 1000px) { .ob-vids { grid-template-columns: repeat(4, minmax(0, 1fr)); } .ob-vids .ob-vid:nth-child(5) { display: none; } }
         @media (max-width: 720px) {
-          .imh { padding: 20px 16px 120px !important; }
-          .imh-h1 { font-size: 24px; }
-          .imh-steps { gap: 14px; font-size: 12.5px; }
-          .imh-steps li:not(.on) b { display: none; }
-          .imh-compose { padding: 18px; }
-          .imh-side .imh-media { flex-basis: 72px; width: 72px; }
-          .imh-side .imh-tag { top: 6px; left: 6px; font-size: 10.5px; padding: 2px 6px; }
-          .imh-sp { display: none; }
-          .imh-btn { width: 100%; height: 46px; order: 9; }
-          .imh-cost { width: 100%; text-align: center; order: 10; }
-          .imh-alt { gap: 8px 14px; }
-          .imh-alt > span { flex-basis: 100%; }
-          .imh-sec { margin-top: 32px; }
-          .imh-hooks { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 0 16px 4px; gap: 12px; }
-          .imh-hook { flex: 0 0 80%; scroll-snap-align: start; }
-          .imh-vids { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+          .ob { padding: 16px 16px 120px !important; }
+          .ob-hero { padding-top: 4vh; }
+          .ob-hero h1 { font-size: 26px; }
+          .ob-hero > p { font-size: 14px; }
+          .ob-modes-wrap { width: 100%; }
+          .ob-box textarea { font-size: 15px; min-height: 76px; }
+          .ob-hide-s, .ob-cost { display: none; }
+          .ob-chip { max-width: 160px; }
+          .ob-attach { width: min(300px, calc(100vw - 48px)); }
+          .ob-hints { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; width: calc(100% + 32px); margin-left: -16px; margin-right: -16px; padding: 0 16px 4px; scrollbar-width: none; }
+          .ob-hints button { flex: none; }
+          .ob-feed { margin-top: 40px; }
+          .ob-cont { grid-template-columns: 1fr; }
+          .ob-vids { display: flex; overflow-x: auto; gap: 12px; margin: 0 -16px; padding: 0 16px 4px; }
+          .ob-vids .ob-vid { flex: 0 0 40%; }
+          .ob-vids .ob-vid:nth-child(5) { display: block; }
+          .ob-use { opacity: 1; }
         }
       `}</style>
     </main>
