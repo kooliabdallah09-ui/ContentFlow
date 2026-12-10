@@ -93,7 +93,7 @@ export default function BrandLaunchPage() {
           </div>
 
           <div style={{ textAlign: 'center', padding: '40px 20px', borderRadius: 8, border: '1px solid var(--border-soft)', background: 'var(--surface)' }}>
-            <div style={{ fontSize: 40, marginBottom: 12 }}>🚀</div>
+            
             <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', marginBottom: 6 }}>Build your first brand</div>
             <div style={{ fontSize: 13, color: 'var(--ink-dim)', marginBottom: 20 }}>Takes about 5 minutes. 17 credits total.</div>
             <button onClick={startNew} disabled={creating} className="btn-primary" style={{ padding: '12px 28px' }}>

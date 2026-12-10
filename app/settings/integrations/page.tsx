@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/auth'
 import { showError, showSuccess } from '@/lib/notifications'
+import { SettingsHead } from '@/components/SettingsHead'
 
 interface Integration {
   platform: string
@@ -172,15 +173,8 @@ export default function IntegrationsPage() {
   }
 
   return (
-    <main style={{ maxWidth: 680, margin: '0 auto', padding: '42px 32px 90px' }}>
-      <header style={{ marginBottom: 36 }}>
-        <h1 style={{ fontFamily: 'var(--font-serif)', fontWeight: 400, fontSize: 36, margin: 0 }}>
-          Integrations
-        </h1>
-        <p style={{ fontSize: 14, color: 'var(--ink-dim)', margin: '8px 0 0' }}>
-          Connect external services to extend Imalaya.
-        </p>
-      </header>
+    <main className="content" style={{ maxWidth: 760 }}>
+      <SettingsHead title="Connections" sub="Link the services Imalaya posts to and saves in." />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <IntegrationCard

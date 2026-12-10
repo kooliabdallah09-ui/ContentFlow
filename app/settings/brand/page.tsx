@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { getSupabase } from '@/lib/auth'
 import { useImageDrop } from '@/hooks/useImageDrop'
+import { SettingsHead } from '@/components/SettingsHead'
 
 export default function BrandSettingsPage() {
   const [loading, setLoading]     = useState(true)
@@ -158,26 +159,7 @@ export default function BrandSettingsPage() {
 
   return (
     <main className="content">
-      {/* Settings nav tabs */}
-      <div style={{ display: 'flex', gap: 2, marginBottom: 28, borderBottom: '1px solid var(--border)', overflowX: 'auto' }}>
-        {['brand', 'account', 'billing', 'integrations'].map(s => (
-          <a key={s} href={`/settings/${s}`} style={{
-            padding: '8px 14px', fontSize: 13, fontWeight: 600, textDecoration: 'none', whiteSpace: 'nowrap',
-            color: s === 'brand' ? 'var(--ink)' : 'var(--ink-mute)',
-            borderBottom: s === 'brand' ? '2px solid var(--ink)' : '2px solid transparent',
-            marginBottom: -1, transition: 'color 0.15s',
-          }}>
-            {s.charAt(0).toUpperCase() + s.slice(1)}
-          </a>
-        ))}
-      </div>
-
-      <div className="page-head">
-        <h1 className="page-title">Brand <em>profile</em></h1>
-        <p className="page-sub">
-          Everything you fill in here auto-populates the UGC builder and content calendar — no re-typing.
-        </p>
-      </div>
+      <SettingsHead title="Brand kit" sub="Filled in once, used by every ad you make." />
 
       <div style={{ maxWidth: 720, display: 'flex', flexDirection: 'column', gap: 16 }}>
 

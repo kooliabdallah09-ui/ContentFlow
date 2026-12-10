@@ -698,7 +698,7 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
       {stitchStatus !== 'idle' && (
         <div className="card" style={{ padding: '20px', border: '1px solid var(--accent)' }}>
           <h3 style={{ fontSize: '13px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', fontFamily: 'var(--font-mono)', color: 'var(--accent)', marginBottom: '12px' }}>
-            ✦ Final Video
+            Final video
           </h3>
 
 
@@ -773,7 +773,7 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
       {hookClip && stitchStatus === 'idle' && video?.status === 'completed' && hookClip.status === 'processing' && (
         <div className="card" style={{ padding: '20px' }}>
           <h3 style={{ fontSize: '13px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', fontFamily: 'var(--font-mono)', color: 'var(--accent)', marginBottom: '12px' }}>
-            ✦ Assembling Scroll-Stop Hook
+            Assembling scroll-stop hook
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '32px', gap: '12px', background: 'var(--bg)', borderRadius: 'var(--r-md)' }}>
             <Loader style={{ width: 24, height: 24, color: 'var(--accent)', animation: 'spin 1s linear infinite' }} />
@@ -786,7 +786,7 @@ export default function UGCPackagePreview({ components, ugcType, isLoading, erro
       {video && video.status === 'processing' && (
         <div className="card" style={{ padding: '20px' }}>
           <h3 style={{ fontSize: '13px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', fontFamily: 'var(--font-mono)', color: 'var(--accent)', marginBottom: '12px' }}>
-            ✦ Your Video
+            Your video
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '32px', gap: '12px', background: 'var(--bg)', borderRadius: 'var(--r-md)' }}>
             <Loader style={{ width: 24, height: 24, color: 'var(--accent)', animation: 'spin 1s linear infinite' }} />

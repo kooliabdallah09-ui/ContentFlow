@@ -744,7 +744,7 @@ export default function VideoGeneratorPage() {
                 opacity: (rewriting || generating || prompt.trim().length < 4) ? 0.5 : 1,
               }}
             >
-              {rewriting ? 'Enhancing…' : '✨ Enhance prompt'}
+              {rewriting ? 'Enhancing…' : 'Enhance prompt'}
             </button>
           </div>
           <p style={{ fontSize: 12, color: 'var(--ink-dim)', margin: '0 0 10px', lineHeight: 1.55 }}>

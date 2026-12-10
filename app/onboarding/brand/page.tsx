@@ -421,7 +421,7 @@ export default function OnboardingBrandPage() {
                       opacity: analyzingSite || !siteUrl.trim() ? 0.55 : 1,
                     }}
                   >
-                    {analyzingSite ? 'Reading your site…' : '🔍 Analyze my site'}
+                    {analyzingSite ? 'Reading your site…' : 'Read my site'}
                   </button>
                 </div>
                 {analyzingSite && (
@@ -458,7 +458,7 @@ export default function OnboardingBrandPage() {
                     opacity: aiFilling || aiSeed.trim().length < 5 ? 0.5 : 1,
                   }}
                 >
-                  {aiFilling ? 'Filling…' : '✨ Fill everything with AI'}
+                  {aiFilling ? 'Filling…' : 'Fill everything in for me'}
                 </button>
               </div>
 

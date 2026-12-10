@@ -159,7 +159,7 @@ export default function IntelligenceOnboardingPage() {
             cursor: aiFilling ? 'wait' : 'pointer',
           }}
         >
-          {aiFilling ? 'Filling…' : '✨ Fill from my brand'}
+          {aiFilling ? 'Filling…' : 'Fill from my brand'}
         </button>
       </div>
       <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: 34, fontWeight: 400, margin: '0 0 24px', letterSpacing: '-0.01em', lineHeight: 1.15 }}>

@@ -53,7 +53,7 @@ export default function FormatsPage() {
           40 pre-built templates — pick one, we auto-configure the script, scene, and editor overlays.
         </p>
         <div style={{ marginTop: 24, padding: '20px 24px', border: '1px solid var(--line)', borderRadius: 8, background: 'var(--surface)', display: 'inline-flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ fontSize: 20 }}>🚧</span>
+          
           <div>
             <div style={{ fontSize: 14, fontWeight: 600 }}>Private beta</div>
             <div style={{ fontSize: 13, color: 'var(--ink-dim)' }}>Public launch after we settle the pipeline.</div>

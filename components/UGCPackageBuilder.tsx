@@ -1708,7 +1708,7 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
           padding: '12px 14px', borderRadius: 6,
           border: '1px solid #f59e0b', background: 'var(--warn-soft)', color: '#78350f',
         }}>
-          <span style={{ fontSize: 18, lineHeight: 1 }}>⚠️</span>
+          
           <div style={{ fontSize: 12.5, lineHeight: 1.5 }}>
             <strong>Not recommended for software products.</strong>{' '}
             TV Spot asks for on-screen UI (dashboards, buttons, product screens) — AI video models
@@ -1944,7 +1944,7 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             <div style={{
               width: 44, height: 44, borderRadius: '50%', flexShrink: 0,
-              background: 'linear-gradient(135deg,#fde68a,#fca5a5)',
+              background: 'var(--surface-3)',
               border: '1px solid var(--border-soft)',
             }} />
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -2968,7 +2968,7 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
                         cursor: 'pointer', padding: 6,
                       }}
                     >
-                      ✨ Let AI use the gallery
+                      Let Imalaya use the gallery
                     </button>
                     {influencerGallery.map(p => {
                       const chosen = influencerPhotoUrl === p.image_url

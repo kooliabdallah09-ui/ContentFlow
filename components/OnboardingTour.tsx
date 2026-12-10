@@ -194,7 +194,7 @@ function IlluProductStudio() {
           <p style={{ fontSize: 13, color: 'var(--ink-mute)', margin: 0 }}>Add your product once — shoot it in endless aesthetics.</p>
         </div>
         <div style={{ background: 'var(--ink)', color: 'var(--on-ink, #fff)', borderRadius: 6, padding: '10px 20px', fontSize: 14, fontWeight: 600, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-          ✦ Add product
+          Add product
         </div>
       </div>
       {/* Grid */}
@@ -249,7 +249,7 @@ function IlluInfluencerStudio() {
           <p style={{ fontSize: 13, color: 'var(--ink-mute)', margin: 0 }}>Describe a character once — get a persistent AI influencer.</p>
         </div>
         <div style={{ border: '1px solid var(--border)', color: 'var(--ink)', borderRadius: 6, padding: '10px 20px', fontSize: 14, fontWeight: 600, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-          ✦ Create new influencer
+          Create new influencer
         </div>
       </div>
       {/* Grid */}
@@ -339,7 +339,7 @@ function IlluShooting() {
           <p style={{ fontSize: 13, color: 'var(--ink-mute)', margin: 0 }}>Shoot your product in any aesthetic — art-directed by AI.</p>
         </div>
         <div style={{ background: 'var(--ink)', color: 'var(--on-ink, #fff)', borderRadius: 6, padding: '10px 20px', fontSize: 14, fontWeight: 600, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-          ✦ Shoot
+          Shoot
         </div>
       </div>
       {/* Generated photo grid */}

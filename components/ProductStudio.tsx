@@ -631,7 +631,7 @@ export default function ProductStudio() {
                 border: `1px solid ${mode === 'aesthetic' ? 'var(--ink)' : 'var(--border)'}`,
                 cursor: 'pointer',
               }}
-            >📷 Aesthetic photo</button>
+            >Aesthetic photo</button>
             <button
               onClick={() => setMode('ad')}
               style={{
@@ -641,7 +641,7 @@ export default function ProductStudio() {
                 border: `1px solid ${mode === 'ad' ? 'var(--ink)' : 'var(--border)'}`,
                 cursor: 'pointer',
               }}
-            >✨ Ad graphic</button>
+            >Ad graphic</button>
           </div>
           </div>
           {/* Mobile toggle — shows only on phones. Summarises what's active so
@@ -984,7 +984,7 @@ export default function ProductStudio() {
               disabled={aiFilling}
               style={{ padding: '10px 14px', borderRadius: 6, border: '1px dashed var(--border)', background: 'var(--surface-2, var(--surface))', color: 'var(--ink)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
             >
-              {aiFilling ? <Loader2 size={13} className="animate-spin" /> : '✨'} {aiFilling ? 'Filling…' : 'Fill with AI (from a photo or quick note)'}
+              {aiFilling ? <Loader2 size={13} className="animate-spin" /> : null} {aiFilling ? 'Filling…' : 'Fill with AI (from a photo or quick note)'}
             </button>
           </div>
           <textarea

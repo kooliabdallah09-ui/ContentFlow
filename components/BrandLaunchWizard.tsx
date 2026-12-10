@@ -607,7 +607,7 @@ function StepExport({
   return (
     <div>
       <h2 style={{ margin: '0 0 6px', fontSize: 22, fontWeight: 700, fontFamily: 'var(--font-serif)', letterSpacing: '-0.02em' }}>
-        Your brand is ready. 🎉
+        Your brand is ready.
       </h2>
       <p style={{ margin: '0 0 28px', fontSize: 14, color: 'var(--ink-dim)' }}>
         Everything you need to launch <strong>{brandName}</strong> on Shopify or any platform.

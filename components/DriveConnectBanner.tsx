@@ -36,7 +36,7 @@ export function DriveConnectBanner() {
       background: 'var(--brand-soft)',
       border: '1px solid var(--brand)', borderRadius: 6,
     }}>
-      <span className="drive-banner-icon" style={{ fontSize: 20, lineHeight: 1 }}>⚠️</span>
+      
       <div className="drive-banner-text" style={{ flex: 1, minWidth: 240 }}>
         <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--brand-ink)' }}>
           <span className="drive-banner-long">Protect your videos — connect Google Drive</span>

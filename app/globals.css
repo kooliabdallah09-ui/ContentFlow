@@ -2997,3 +2997,31 @@ html[data-ui="press"] .page-meta { font-family: var(--font-sans); text-transform
 .at-none { margin-top: 24px; font-size: 13.5px; color: var(--ink-mute); }
 @media (max-width: 720px) { .at-panel { bottom: 0; } .at-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .at-panel, .at-scrim { transition: none; } }
+
+/* Imalaya: settings header (components/SettingsHead.tsx) */
+.sh { margin-bottom: 28px; }
+.sh-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.sh h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.03em; font-family: var(--font-sans); }
+.sh p { margin: 4px 0 0; font-size: 13.5px; color: var(--ink-mute); max-width: 560px; }
+.sh-tabs { display: flex; gap: 4px; margin-top: 20px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.sh-tabs a { padding: 10px 12px; margin-bottom: -1px; border-bottom: 2px solid transparent; font-size: 13.5px; color: var(--ink-3); white-space: nowrap; }
+.sh-tabs a:hover { color: var(--ink); }
+.sh-tabs a.on { color: var(--ink); font-weight: 500; border-bottom-color: var(--ink); }
+@media (max-width: 720px) { .sh h1 { font-size: 22px; } .sh-tabs { margin-top: 14px; } }
+
+/* Imalaya: one size for every page title, whatever the page set inline. */
+html[data-ui="press"] :is(main, .content) h1:not(.ob-hero h1) {
+  font-family: var(--font-sans) !important;
+  font-size: 28px !important;
+  font-weight: 600 !important;
+  line-height: 1.15 !important;
+  letter-spacing: -0.03em !important;
+}
+@media (max-width: 720px) {
+  html[data-ui="press"] :is(main, .content) h1:not(.ob-hero h1) { font-size: 22px !important; }
+}
+
+/* Imalaya: form controls in ink, not the old red. */
+html[data-ui="press"] :is(input[type="checkbox"], input[type="radio"], input[type="range"], progress) { accent-color: var(--ink); }
+/* Phone: the top bar already names the page, so drop the repeated heading. */
+@media (max-width: 720px) { .sh-top h1, .an-title { display: none; } }

@@ -426,7 +426,7 @@ export default function PodcastAdPage() {
                     {Object.entries(shot).map(([k, v]) => (
                       <div key={k}>
                         <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4, color: 'var(--ink-2)', marginBottom: 3, textTransform: 'uppercase' }}>
-                          {k.startsWith('host') ? '🎙️ Host' : '🎤 Expert'}{k.endsWith('2') ? ' (line 2)' : ''}
+                          {k.startsWith('host') ? 'Host' : 'Expert'}{k.endsWith('2') ? ' (line 2)' : ''}
                         </div>
                         <textarea
                           value={v}

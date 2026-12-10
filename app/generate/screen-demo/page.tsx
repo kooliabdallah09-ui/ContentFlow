@@ -280,7 +280,7 @@ function ScreenDemoPage() {
               onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f) }} />
             {videoFile ? (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-                <span style={{ fontSize: 18 }}>🎬</span>
+                
                 <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink)' }}>{videoFile.name}</span>
                 <span style={{ fontSize: 12, color: 'var(--ink-dim)' }}>({(videoFile.size / 1024 / 1024).toFixed(1)} MB)</span>
                 <button type="button" onClick={e => { e.stopPropagation(); setVideoFile(null) }}

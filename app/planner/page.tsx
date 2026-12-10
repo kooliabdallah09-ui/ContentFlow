@@ -382,7 +382,7 @@ export default function PlannerPage() {
                     <b style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{DAYS[it.day_offset]}</b>
                     <span style={{ color: 'var(--ink-mute)' }}>{dateOf(plan.week_start, it.day_offset)} · {it.time_of_day}</span>
                   </div>
-                  <div className="pl-thumb" style={{ background: `linear-gradient(160deg,hsl(${hue[0]} 62% 52%),hsl(${hue[1]} 55% 32%))` }}>
+                  <div className="pl-thumb" style={{ background: `color-mix(in srgb, var(--ink) ${30 + (hue[0] % 5) * 8}%, var(--surface-2))` }}>
                     <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
                     <span className="b">{it.kind === 'video' ? `${it.duration_s}s` : it.kind === 'carousel' ? `${it.slides} slides` : 'photo'}</span>
                   </div>

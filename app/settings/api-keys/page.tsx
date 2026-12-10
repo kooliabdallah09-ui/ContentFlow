@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/auth'
 import { showError, showSuccess } from '@/lib/notifications'
+import { SettingsHead } from '@/components/SettingsHead'
 
 interface KeyRow {
   id: string
@@ -81,23 +82,13 @@ export default function ApiKeysPage() {
   const revoked = keys.filter(k => k.revoked_at)
 
   return (
-    <main style={{ maxWidth: 820, margin: '0 auto', padding: '40px 32px 100px' }}>
-      <div style={{ marginBottom: 32 }}>
-        <div style={{ fontSize: 12, fontFamily: 'var(--font-mono)', letterSpacing: '0.08em', color: 'var(--ink-dim)', marginBottom: 8 }}>
-          SETTINGS / API KEYS
-        </div>
-        <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: 42, fontWeight: 400, letterSpacing: '-0.01em', margin: '0 0 12px' }}>
-          MCP <em>API keys</em>
-        </h1>
-        <p style={{ fontSize: 14.5, color: 'var(--ink-dim)', maxWidth: 620, margin: 0, lineHeight: 1.65 }}>
-          Connect Imalaya to Claude Desktop, Cursor, Claude Code, or any MCP-compatible client. Each key ties to your account and can generate content on your behalf.
-        </p>
-      </div>
+    <main className="content" style={{ maxWidth: 860 }}>
+      <SettingsHead title="API keys" sub="Use Imalaya from Claude, Cursor or any MCP app. Each key acts as you." />
 
       {newKey && (
         <div style={{ padding: 20, border: '1.5px solid var(--ink)', borderRadius: 8, marginBottom: 32, background: 'var(--surface)' }}>
           <div style={{ display: 'flex', alignItems: 'start', gap: 12 }}>
-            <span style={{ fontSize: 20 }}>🔑</span>
+            
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Copy your key now</div>
               <div style={{ fontSize: 13, color: 'var(--ink-dim)', marginBottom: 12 }}>

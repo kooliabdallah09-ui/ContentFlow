@@ -21,12 +21,13 @@ const TYPE_LABELS: Record<string, string> = {
   ugc: 'UGC video', video: 'AI video', image: 'Image', social: 'Social & captions',
   voice: 'Voiceover', 'screen-demo': 'Screen demo', carousel: 'Carousel',
 }
-// Muted, warm-leaning palette: readable on both the light and dark theme.
+// Ink shades (no hues): each type is a step lighter, and it flips with the theme.
+const shade = (pct: number) => `color-mix(in srgb, var(--ink) ${pct}%, var(--surface-2))`
 const TYPE_COLORS: Record<string, string> = {
-  video: '#B4332E', ugc: '#D98E5F', image: '#6B7A99', social: '#7C9A82',
-  voice: '#C9A94F', 'screen-demo': '#8E6E95', carousel: '#4F8A8B',
+  ugc: shade(100), video: shade(72), image: shade(52), social: shade(36),
+  voice: shade(24), 'screen-demo': shade(60), carousel: shade(44),
 }
-const FALLBACK_COLOR = '#8A8A93'
+const FALLBACK_COLOR = shade(30)
 const colorOf = (t: string) => TYPE_COLORS[t] ?? FALLBACK_COLOR
 const labelOf = (t: string) => TYPE_LABELS[t] ?? t
 
@@ -136,8 +137,8 @@ function Spark({ values, color }: { values: number[]; color: string }) {
   if (values.length < 2) return <div className="an-spark" />
   return (
     <svg className="an-spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden>
-      <path d={`M0,28 L${pts.join(' L')} L100,28 Z`} fill={color} opacity={0.1} />
-      <polyline points={pts.join(' ')} fill="none" stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+      <path d={`M0,28 L${pts.join(' L')} L100,28 Z`} style={{ fill: color }} opacity={0.08} />
+      <polyline points={pts.join(' ')} fill="none" style={{ stroke: color }} strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   )
 }
@@ -155,9 +156,9 @@ function Donut({ slices, total }: { slices: { key: string; value: number }[]; to
         const seg = Math.max(0, lens[i] - (slices.length > 1 ? 2 : 0))
         return (
           <circle
-            key={s.key} cx={80} cy={80} r={R} fill="none" stroke={colorOf(s.key)}
+            key={s.key} cx={80} cy={80} r={R} fill="none"
             strokeWidth={hi === i ? 20 : 16} strokeDasharray={`${seg} ${C - seg}`} strokeDashoffset={-offsets[i]}
-            transform="rotate(-90 80 80)" style={{ transition: 'stroke-width .15s', cursor: 'pointer' }}
+            transform="rotate(-90 80 80)" style={{ stroke: colorOf(s.key), transition: 'stroke-width .15s', cursor: 'pointer' }}
             onMouseEnter={() => setHi(i)} onMouseLeave={() => setHi(null)}
           />
         )
@@ -234,7 +235,7 @@ function Delta({ cur, prev, neutral }: { cur: number; prev: number; neutral?: bo
   if (prev === 0) return <span className="an-delta up">new</span>
   const pct = Math.round(((cur - prev) / prev) * 100)
   if (pct === 0) return <span className="an-delta">no change</span>
-  return <span className={`an-delta ${neutral ? '' : pct > 0 ? 'up' : 'down'}`}>{pct > 0 ? '▲' : '▼'} {Math.abs(pct)}%</span>
+  return <span className={`an-delta ${neutral ? '' : pct > 0 ? 'up' : 'down'}`}>{pct > 0 ? '↑' : '↓'} {Math.abs(pct)}%</span>
 }
 
 export default function AnalyticsPage() {
@@ -312,8 +313,8 @@ export default function AnalyticsPage() {
     <main className="content">
       <div className="an-head an-rise">
         <div>
-          <div className="page-meta">Results</div>
-          <h1 className="page-title">Your content, <em>by the numbers.</em></h1>
+          <h1 className="an-title">Results</h1>
+          <p className="an-lead">What you made and what it cost.</p>
         </div>
         <div className="an-seg" role="tablist" aria-label="Date range">
           {RANGES.map(r => (
@@ -331,7 +332,7 @@ export default function AnalyticsPage() {
         <div className="an-card an-empty an-rise">
           <h2>Nothing to chart yet</h2>
           <p>Once you make your first ad, your spend, activity and favourite formats show up here.</p>
-          <Link href="/generate/ugc" className="an-cta">Make your first ad</Link>
+          <Link href="/dashboard" className="an-cta">Make your first ad</Link>
         </div>
       ) : (
         <>
@@ -439,7 +440,7 @@ export default function AnalyticsPage() {
           </section>
 
           <div className="an-note an-rise" style={{ animationDelay: '.5s' }}>
-            Social performance (views, reach, conversions from Instagram and TikTok) will appear here once those integrations are live.
+            Views and reach from TikTok and Instagram will show here once those connections are live.
           </div>
         </>
       )}
@@ -452,11 +453,12 @@ export default function AnalyticsPage() {
         @media (prefers-reduced-motion: reduce) { .an-rise { opacity: 1; transform: none; animation: none; } .an-bar { animation: none; } }
 
         .an-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
-        .an-head .page-title { margin: 4px 0 0; }
-        .an-seg { display: inline-flex; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
-        .an-seg button { padding: 6px 12px; border: 0; background: transparent; border-radius: 7px; font-size: 13px; color: var(--ink-dim); cursor: pointer; font-family: inherit; white-space: nowrap; }
+        .an-title { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.03em; }
+        .an-lead { margin: 4px 0 0; font-size: 13.5px; color: var(--ink-mute); }
+        .an-seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--surface-2); }
+        .an-seg button { height: 30px; padding: 0 12px; border: 0; background: transparent; border-radius: 7px; font-size: 13px; color: var(--ink-3); cursor: pointer; font-family: inherit; white-space: nowrap; }
         .an-seg button:hover { color: var(--ink); }
-        .an-seg button.on { background: var(--ink); color: var(--on-ink); font-weight: 500; }
+        .an-seg button.on { background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-sm); }
 
         .an-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; min-width: 0; }
         .an-card-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
@@ -464,43 +466,43 @@ export default function AnalyticsPage() {
         .an-card-h p { margin: 3px 0 0; font-size: 12.5px; color: var(--ink-dim); }
         .an-link { font-size: 13px; color: var(--ink-dim); }
         .an-link:hover { color: var(--ink); }
-        .an-big { font-family: var(--font-mono); font-size: 26px; font-weight: 500; letter-spacing: -0.03em; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+        .an-big { font-variant-numeric: tabular-nums; font-size: 26px; font-weight: 600; letter-spacing: -0.03em; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
         .an-big small, .an-num small { font-size: 13px; color: var(--ink-dim); font-weight: 400; letter-spacing: 0; }
 
         .an-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
         .an-kpi { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px 14px; }
         .an-label { font-size: 12.5px; color: var(--ink-dim); }
-        .an-num { font-family: var(--font-mono); font-size: 30px; font-weight: 500; letter-spacing: -0.04em; line-height: 1.05; color: var(--ink); }
+        .an-num { font-variant-numeric: tabular-nums; font-size: 30px; font-weight: 600; letter-spacing: -0.04em; line-height: 1.05; color: var(--ink); }
         .an-sub { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-dim); min-height: 18px; }
         .an-spark { width: 100%; height: 28px; margin-top: 8px; display: block; }
         .an-meter { height: 4px; border-radius: 99px; background: var(--surface-3); margin-top: 14px; overflow: hidden; }
         .an-meter i { display: block; height: 100%; background: var(--ink); border-radius: 99px; }
-        .an-delta { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-radius: 99px; background: var(--surface-2); color: var(--ink-dim); }
+        .an-delta { font-size: 11.5px; font-weight: 500; padding: 1px 6px; border-radius: 99px; background: var(--surface-2); color: var(--ink-dim); }
         .an-delta.up { background: var(--good-soft); color: var(--good); }
-        .an-delta.down { background: var(--danger-soft); color: var(--danger); }
+        .an-delta.down { background: var(--surface-2); color: var(--ink-3); }
 
         .an-chart { position: relative; width: 100%; }
         .an-chart svg { display: block; overflow: visible; }
-        .an-axis { font-family: var(--font-mono); font-size: 10.5px; fill: var(--ink-fade); }
+        .an-axis { font-size: 10.5px; fill: var(--ink-fade); }
         .an-tip { position: absolute; transform: translate(-50%, -100%); background: var(--ink); color: var(--on-ink); padding: 7px 10px; border-radius: 8px; font-size: 12px; display: flex; flex-direction: column; gap: 1px; pointer-events: none; white-space: nowrap; box-shadow: var(--shadow-lg); z-index: 3; }
-        .an-tip b { font-family: var(--font-mono); font-weight: 500; font-size: 13px; }
+        .an-tip b { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
         .an-tip span { opacity: .75; }
         .an-tip-d { opacity: .55 !important; font-size: 11px; }
 
         .an-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
         .an-donut-row { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
         .an-donut { width: 172px; height: 172px; flex-shrink: 0; }
-        .an-donut-n { font-family: var(--font-mono); font-size: 22px; font-weight: 500; fill: var(--ink); letter-spacing: -0.03em; }
+        .an-donut-n { font-size: 22px; font-weight: 600; fill: var(--ink); letter-spacing: -0.03em; }
         .an-donut-l { font-size: 10px; fill: var(--ink-dim); }
         .an-legend-list { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 140px; display: flex; flex-direction: column; gap: 10px; }
         .an-legend-list li { display: flex; align-items: center; gap: 10px; font-size: 13px; }
         .an-legend-list li span { flex: 1; color: var(--ink-2); }
-        .an-legend-list li b { font-family: var(--font-mono); font-weight: 500; font-size: 12.5px; }
+        .an-legend-list li b { font-variant-numeric: tabular-nums; font-weight: 500; font-size: 12.5px; }
         .an-legend-list i, .an-type i, .an-row-t i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
         .an-types { display: flex; flex-direction: column; gap: 16px; }
         .an-type-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); margin-bottom: 7px; }
         .an-type-top > span:first-child { display: flex; align-items: center; gap: 9px; }
-        .an-type-m { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-dim); }
+        .an-type-m { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--ink-dim); }
         .an-track { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
         .an-track div { height: 100%; border-radius: 99px; transition: width .5s cubic-bezier(.2,.8,.2,1); }
         .an-none { font-size: 13px; color: var(--ink-dim); padding: 24px 0; }
@@ -524,7 +526,7 @@ export default function AnalyticsPage() {
         .an-row-t { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-weight: 500; }
         .an-row-bar { height: 4px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
         .an-row-bar i { display: block; height: 100%; border-radius: 99px; opacity: .85; }
-        .an-row-cr { font-family: var(--font-mono); font-size: 12px; text-align: right; color: var(--ink-2); }
+        .an-row-cr { font-variant-numeric: tabular-nums; font-size: 12px; text-align: right; color: var(--ink-2); }
         .an-row-d { font-size: 12.5px; color: var(--ink-dim); text-align: right; }
         .an-note { margin-top: 16px; padding: 14px 18px; border: 1px dashed var(--border-strong); border-radius: 12px; font-size: 12.5px; color: var(--ink-dim); line-height: 1.5; }
 
@@ -538,6 +540,7 @@ export default function AnalyticsPage() {
 
         @media (max-width: 1000px) { .an-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .an-two { grid-template-columns: 1fr; } }
         @media (max-width: 640px) {
+          .an-title { font-size: 22px; }
           .an-row { grid-template-columns: minmax(0, 1fr) 56px 72px; }
           .an-row-bar { display: none; }
           .an-big { font-size: 22px; }

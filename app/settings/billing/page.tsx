@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { CAROUSEL_SLIDE_CR, CAROUSEL_SLIDE_NB2_CR } from '@/lib/image-pricing'
 import { getSupabase } from '@/lib/auth'
+import { SettingsHead } from '@/components/SettingsHead'
 
 import { isAdminEmail } from '@/lib/pov-access'
 import { CREDIT_PACKS, packPerCredit } from '@/lib/credit-packs'
@@ -241,28 +242,9 @@ export default function BillingPage() {
 
   return (
     <div className="content">
-      {/* Settings nav tabs */}
-      <div style={{ display: 'flex', gap: 2, marginBottom: 28, borderBottom: '1px solid var(--border)', overflowX: 'auto' }}>
-        {['brand', 'account', 'billing', 'integrations'].map(s => (
-          <a key={s} href={`/settings/${s}`} style={{
-            padding: '8px 14px', fontSize: 13, fontWeight: 600, textDecoration: 'none', whiteSpace: 'nowrap',
-            color: s === 'billing' ? 'var(--ink)' : 'var(--ink-mute)',
-            borderBottom: s === 'billing' ? '2px solid var(--ink)' : '2px solid transparent',
-            marginBottom: -1, transition: 'color 0.15s',
-          }}>
-            {s.charAt(0).toUpperCase() + s.slice(1)}
-          </a>
-        ))}
-      </div>
+      <SettingsHead title="Plan and credits" sub="Your plan, your credits and what you bought." />
 
-      <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: 28, fontWeight: 400, letterSpacing: '-0.02em', margin: '0 0 4px' }}>
-          Billing &amp; <em>Credits</em>
-        </h1>
-        <p style={{ fontSize: 13, color: 'var(--ink-dim)', margin: 0 }}>Manage your subscription and purchase additional credits.</p>
-      </div>
-
-      {/* Credits banner — amber warm gradient */}
+      {/* Credits banner */}
       <div style={{
         background: 'var(--soft-fill)',
         border: '1px solid var(--border-strong)',
@@ -309,8 +291,8 @@ export default function BillingPage() {
             title="Re-check your subscription with Dodo and top up any missed monthly credits"
             style={{
               padding: '9px 14px', borderRadius: 5,
-              border: '1px solid #D4B97A', background: 'rgba(255,255,255,0.6)',
-              fontSize: 12.5, fontWeight: 600, color: '#6E4E17', cursor: 'pointer',
+              border: '1px solid var(--border-strong)', background: 'var(--surface)',
+              fontSize: 12.5, fontWeight: 600, color: 'var(--ink)', cursor: 'pointer',
               opacity: upgradeLoading === 'resync' ? 0.5 : 1,
               display: 'inline-flex', alignItems: 'center', gap: 6,
             }}>
@@ -322,8 +304,8 @@ export default function BillingPage() {
             title="Update payment method, cancel subscription, view invoices"
             style={{
               padding: '9px 18px', borderRadius: 5,
-              border: '1px solid #D4B97A', background: 'rgba(255,255,255,0.6)',
-              fontSize: 13, fontWeight: 600, color: '#6E4E17', cursor: 'pointer',
+              border: '1px solid var(--border-strong)', background: 'var(--surface)',
+              fontSize: 13, fontWeight: 600, color: 'var(--ink)', cursor: 'pointer',
               opacity: upgradeLoading === 'portal' ? 0.5 : 1, flexShrink: 0,
             }}>
             {upgradeLoading === 'portal' ? 'Opening…' : (
@@ -371,7 +353,7 @@ export default function BillingPage() {
           }}>2 months free</span>
           <span style={{
             fontSize: 10, fontWeight: 700, letterSpacing: '0.05em',
-            background: 'var(--ink)', color: '#fff',
+            background: 'var(--ink)', color: 'var(--on-ink)',
             borderRadius: 6, padding: '3px 9px',
           }}>Early launch pricing</span>
           <span style={{ fontSize: 11, color: 'var(--ink-mute)', marginLeft: 'auto' }}>All prices include taxes &amp; payment fees</span>
@@ -403,7 +385,7 @@ export default function BillingPage() {
             {/* Included */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               {['Product photos', 'AI Influencer Studio', 'Social captions', 'Voiceover', 'Carousel'].map(f => (
-                <span key={f} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: '#15803d', background: 'var(--good-soft)', border: '1px solid var(--border)', borderRadius: 4, padding: '3px 9px' }}>
+                <span key={f} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: 'var(--ink-2)', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 4, padding: '3px 9px' }}>
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M20 6L9 17l-5-5"/></svg>
                   {f}
                 </span>
@@ -604,7 +586,7 @@ export default function BillingPage() {
               <tr key={feature} style={{ borderBottom: '1px solid var(--border-soft)' }}>
                 <td style={{ padding: '8px 10px', color: 'var(--ink-2)', fontWeight: 500 }}>{feature}</td>
                 {[cf, arcads, creatify, heygen, higgsfield].map((v, i) => (
-                  <td key={i} style={{ padding: '8px 10px', textAlign: 'center', background: i === 0 ? 'rgba(0,0,0,0.03)' : 'transparent', color: v === '✓' ? '#16a34a' : v === '✗' ? '#dc2626' : 'var(--ink-mute)', fontWeight: i === 0 ? 700 : 400 }}>{v}</td>
+                  <td key={i} style={{ padding: '8px 10px', textAlign: 'center', background: i === 0 ? 'var(--surface-2)' : 'transparent', color: v === '✓' ? 'var(--ink)' : 'var(--ink-mute)', fontWeight: i === 0 ? 700 : 400 }}>{v}</td>
                 ))}
               </tr>
             ))}
@@ -661,7 +643,7 @@ const DUR_SECS: Record<string, number> = { '5s': 5, '10s': 10, '15s': 15, '30s':
 
 const CONTENT_TYPES: ContentType[] = [
   {
-    key: 'ugc', label: 'UGC Video', sub: 'Talking-head · 9:16', color: '#D97706',
+    key: 'ugc', label: 'UGC Video', sub: 'Talking-head · 9:16', color: 'var(--ink)',
     crBase: UGC5,
     opts: [
       { key: 'duration', choices: ['5s', '10s', '15s', '30s'], default: '5s' },
@@ -670,7 +652,7 @@ const CONTENT_TYPES: ContentType[] = [
     crMod: (s) => ugcPackageCost(DUR_SECS[s.duration] ?? 5, (s.quality === '4K' ? '4k' : (s.quality as '480p' | '720p' | '1080p')) ?? '720p'),
   },
   {
-    key: 'budget-ugc', label: 'Budget UGC', sub: 'Seedance Mini · 9:16', color: '#7C3AED',
+    key: 'budget-ugc', label: 'Budget UGC', sub: 'Seedance Mini · 9:16', color: 'var(--ink)',
     crBase: DRAFT5,
     opts: [
       { key: 'duration', choices: ['5s', '10s'], default: '5s' },
@@ -678,7 +660,7 @@ const CONTENT_TYPES: ContentType[] = [
     crMod: (s) => ugcPackageCost(DUR_SECS[s.duration] ?? 5, '720p', 'seedance-mini'),
   },
   {
-    key: 'image', label: 'Product Image', sub: 'AI photo · studio shot', color: '#0EA5E9',
+    key: 'image', label: 'Product Image', sub: 'AI photo · studio shot', color: 'var(--ink)',
     crBase: 5,
     opts: [
       { key: 'quality', choices: ['Budget (NB2)', 'Standard (NBPro 2K)', '4K (NBPro 4K)'], default: 'Budget (NB2)' },
@@ -686,7 +668,7 @@ const CONTENT_TYPES: ContentType[] = [
     crMod: (s) => s.quality === '4K (NBPro 4K)' ? 18 : s.quality === 'Standard (NBPro 2K)' ? 9 : 5,
   },
   {
-    key: 'influencer', label: 'AI Influencer', sub: 'Lifestyle · portrait', color: '#EC4899',
+    key: 'influencer', label: 'AI Influencer', sub: 'Lifestyle · portrait', color: 'var(--ink)',
     crBase: 8,
     opts: [
       { key: 'quality', choices: ['Budget (NB2)', 'Standard (NBPro 2K)', '4K (NBPro 4K)'], default: 'Budget (NB2)' },
@@ -694,7 +676,7 @@ const CONTENT_TYPES: ContentType[] = [
     crMod: (s) => s.quality === '4K (NBPro 4K)' ? 26 : s.quality === 'Standard (NBPro 2K)' ? 14 : 8,
   },
   {
-    key: 'cinematic', label: 'Cinematic Video', sub: 'Seedance · scene video', color: '#10B981',
+    key: 'cinematic', label: 'Cinematic Video', sub: 'Seedance · scene video', color: 'var(--ink)',
     crBase: 140,
     opts: [
       { key: 'duration', choices: ['5s', '10s', '15s'], default: '5s' },
@@ -707,7 +689,7 @@ const CONTENT_TYPES: ContentType[] = [
     },
   },
   {
-    key: 'voiceover', label: 'Voiceover', sub: 'ElevenLabs · per clip', color: '#6366F1',
+    key: 'voiceover', label: 'Voiceover', sub: 'ElevenLabs · per clip', color: 'var(--ink)',
     crBase: 10,
     opts: [
       { key: 'duration', choices: ['30s', '60s', '90s', '120s'], default: '30s' },
@@ -715,11 +697,11 @@ const CONTENT_TYPES: ContentType[] = [
     crMod: (s) => s.duration === '120s' ? 28 : s.duration === '90s' ? 22 : s.duration === '60s' ? 16 : 10,
   },
   {
-    key: 'social', label: 'Social Post', sub: 'AI copywriting', color: '#F59E0B',
+    key: 'social', label: 'Social Post', sub: 'AI copywriting', color: 'var(--ink)',
     crBase: 5,
   },
   {
-    key: 'carousel', label: 'Carousel', sub: 'AI slides · per carousel', color: '#EC4899',
+    key: 'carousel', label: 'Carousel', sub: 'AI slides · per carousel', color: 'var(--ink)',
     crBase: 6 * CAROUSEL_SLIDE_CR,
     opts: [
       { key: 'slides', choices: ['4', '6', '8', '10'], default: '6' },
@@ -828,7 +810,7 @@ function PlanRecommender({
                   return (
                     <div key={t.key} style={{
                       borderRadius: 6, border: `1.5px solid ${active ? t.color : 'var(--border)'}`,
-                      background: active ? `${t.color}12` : 'var(--surface-2)',
+                      background: active ? 'var(--hover)' : 'var(--surface-2)',
                       transition: 'border-color 0.15s, background 0.15s',
                       overflow: 'hidden',
                     }}>
@@ -958,7 +940,7 @@ function PlanRecommender({
                 <div style={{ marginBottom: 6 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--ink-mute)', marginBottom: 5 }}>
                     <span>Expected usage</span>
-                    <span style={{ fontWeight: 700, color: usagePct > 80 ? '#EF4444' : usagePct > 60 ? '#F59E0B' : '#10B981' }}>
+                    <span style={{ fontWeight: 700, color: usagePct > 80 ? 'var(--danger)' : 'var(--ink)' }}>
                       {totalCr.toLocaleString()} / {planCap.toLocaleString()} cr
                     </span>
                   </div>
@@ -966,7 +948,7 @@ function PlanRecommender({
                     <div style={{
                       height: '100%', borderRadius: 99, transition: 'width 0.35s ease',
                       width: `${usagePct}%`,
-                      background: usagePct > 80 ? '#EF4444' : usagePct > 60 ? '#F59E0B' : '#10B981',
+                      background: usagePct > 80 ? 'var(--danger)' : 'var(--ink)',
                     }} />
                   </div>
                 </div>

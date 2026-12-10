@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/auth'
 import Link from 'next/link'
 import { showSuccess, showError } from '@/lib/notifications'
+import { SettingsHead } from '@/components/SettingsHead'
 
 interface UserProfile {
   fullName: string
@@ -150,16 +151,7 @@ export default function AccountSettingsPage() {
 
   return (
     <div className="content">
-      <div className="page-head">
-        <div style={{ display: 'flex', gap: '12px', marginBottom: '24px', borderBottom: '1px solid var(--border)', paddingBottom: '16px', overflowX: 'auto' }}>
-          <a href="/settings/brand" style={{ padding: '8px 12px', fontSize: '13px', fontWeight: 600, color: 'var(--ink-dim)', textDecoration: 'none', whiteSpace: 'nowrap' }}>Brand</a>
-          <a href="/settings/account" style={{ padding: '8px 12px', fontSize: '13px', fontWeight: 600, color: 'var(--accent)', borderBottom: '2px solid var(--accent)', textDecoration: 'none', whiteSpace: 'nowrap' }}>Account</a>
-          <a href="/settings/billing" style={{ padding: '8px 12px', fontSize: '13px', fontWeight: 600, color: 'var(--ink-dim)', textDecoration: 'none', whiteSpace: 'nowrap' }}>Billing</a>
-          <a href="/settings/integrations" style={{ padding: '8px 12px', fontSize: '13px', fontWeight: 600, color: 'var(--ink-dim)', textDecoration: 'none', whiteSpace: 'nowrap' }}>Integrations</a>
-        </div>
-        <h1 className="page-title">Account <em>Settings</em></h1>
-        <p className="page-sub">Manage your profile, email, and security preferences.</p>
-      </div>
+      <SettingsHead title="Account" sub="Your name, email and password." />
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px', maxWidth: '900px' }}>
         {/* Profile Settings */}
@@ -195,8 +187,8 @@ export default function AccountSettingsPage() {
                   className="input"
                   style={{ opacity: 0.6, cursor: 'not-allowed' }}
                 />
-                <p className="eyebrow" style={{ color: 'var(--ink-dim)', marginTop: '6px', fontSize: '11px' }}>
-                  Email cannot be changed. Contact support if you need to update it.
+                <p style={{ color: 'var(--ink-mute)', marginTop: '6px', fontSize: '12.5px' }}>
+                  To change your email, contact support.
                 </p>
               </div>
 
@@ -261,31 +253,23 @@ export default function AccountSettingsPage() {
         </div>
       </div>
 
-      {/* Danger Zone */}
-      <div style={{ marginTop: '48px', padding: '24px', background: 'rgba(220, 38, 38, 0.1)', border: '1px solid var(--danger)', borderRadius: 'var(--r-lg)', maxWidth: '900px' }}>
-        <h3 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--danger)', marginBottom: '12px' }}>
-          Danger Zone
-        </h3>
-        <p style={{ fontSize: '13px', color: 'var(--ink-dim)', marginBottom: '16px', lineHeight: 1.5 }}>
-          These actions cannot be undone. Please be careful.
-        </p>
+      {/* Delete account */}
+      <div style={{ marginTop: 40, maxWidth: 900, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '16px 20px', border: '1px solid var(--border)', borderRadius: 12, background: 'var(--surface)' }}>
+        <div>
+          <div style={{ fontSize: 14, fontWeight: 500 }}>Delete account</div>
+          <div style={{ fontSize: 13, color: 'var(--ink-mute)', marginTop: 2 }}>Removes your account and everything you made. This can’t be undone.</div>
+        </div>
         <button
-          className="btn"
+          type="button"
           disabled={deleting}
-          style={{
-            background: 'var(--danger)',
-            color: 'white',
-            border: 'none',
-            cursor: deleting ? 'not-allowed' : 'pointer',
-            opacity: deleting ? 0.6 : 1,
-          }}
+          style={{ flex: 'none', height: 34, padding: '0 14px', borderRadius: 9, border: '1px solid var(--border-strong)', background: 'none', color: 'var(--danger)', fontSize: 13, fontWeight: 500, cursor: deleting ? 'not-allowed' : 'pointer', opacity: deleting ? 0.6 : 1 }}
           onClick={() => {
             if (confirm('Are you sure you want to delete your account? This cannot be undone. All your data will be permanently deleted.')) {
               handleDeleteAccount()
             }
           }}
         >
-          {deleting ? 'Deleting account...' : 'Delete Account'}
+          {deleting ? 'Deleting…' : 'Delete account'}
         </button>
       </div>
     </div>
