@@ -48,7 +48,7 @@ const REGISTRY: Array<{ match: (p: string) => boolean; meta: PageMeta }> = [
   { match: p => p === '/dashboard',               meta: { title: 'Home',         variant: 'app' } },
   { match: p => p.startsWith('/you'),             meta: { title: 'You',          variant: 'app' } },
   { match: p => p.startsWith('/library'),         meta: { title: '',             variant: 'app' } },
-  { match: p => p.startsWith('/watchlist'),       meta: { title: 'Watchlist',    variant: 'app' } },
+  { match: p => p.startsWith('/watchlist'),       meta: { title: 'Spy',          variant: 'app' } },
   { match: p => p.startsWith('/generate/ugc'),    meta: { title: 'UGC Package',  variant: 'app' } },
   { match: p => p.startsWith('/generate/social'), meta: { title: 'Social',       variant: 'app' } },
   { match: p => p.startsWith('/generate/image'),  meta: { title: 'Image',        variant: 'app' } },

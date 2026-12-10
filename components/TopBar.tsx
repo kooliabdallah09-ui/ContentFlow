@@ -17,7 +17,7 @@ interface TopBarProps {
 }
 
 const TITLES: Record<string, string> = {
-  '/dashboard': 'Dashboard',
+  '/dashboard': 'Home',
   '/calendar': 'Calendar',
   '/library': 'Library',
   '/settings': 'Settings',
@@ -32,7 +32,7 @@ const TITLES: Record<string, string> = {
   '/generate/voice': 'Voiceover',
   '/generate/video': 'Video',
   '/generate/ugc': 'UGC Package',
-  '/analytics': 'Analytics',
+  '/analytics': 'Results',
   '/ask': 'Chat',
   '/pricing': 'Pricing',
   '/campaigns': 'Campaigns',
@@ -41,7 +41,7 @@ const TITLES: Record<string, string> = {
   '/influencers': 'Creators',
   '/generate/products': 'Products',
   '/scenes': 'Scenes',
-  '/watchlist': 'Watchlist',
+  '/watchlist': 'Spy',
   '/editor': 'Video editor',
   '/generate/teardown': 'Ad teardown',
   '/studio': 'Studio',
@@ -98,8 +98,6 @@ export function TopBar({ currentPath, onMenuToggle, isDark, onToggleTheme }: Top
         </svg>
       </button>
       <div className="crumb crumb-desktop">
-        <span>Studio</span>
-        <span className="sep">/</span>
         <span className="cur">{title}</span>
       </div>
       <div className="crumb crumb-mobile" style={{ display: 'none' }}>
@@ -137,10 +135,10 @@ export function TopBar({ currentPath, onMenuToggle, isDark, onToggleTheme }: Top
           aria-label="Account"
           onClick={() => setMenuOpen(o => !o)}
           style={{
-            width: 34, height: 34, borderRadius: '50%',
-            background: 'var(--ink)', color: 'var(--on-ink)',
+            width: 32, height: 32, borderRadius: '50%',
+            background: 'var(--surface-2)', color: 'var(--ink)', boxShadow: 'inset 0 0 0 1px var(--border)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 13, fontWeight: 600, border: 0, cursor: 'pointer',
+            fontSize: 12.5, fontWeight: 500, border: 0, cursor: 'pointer',
           }}
         >{initial}</button>
         {menuOpen && (
@@ -152,6 +150,7 @@ export function TopBar({ currentPath, onMenuToggle, isDark, onToggleTheme }: Top
           }}>
             <button onClick={() => { setMenuOpen(false); router.push('/settings/account') }} style={menuItem}>Account</button>
             <button onClick={() => { setMenuOpen(false); router.push('/settings/billing') }} style={menuItem}>Billing</button>
+            <button onClick={() => { setMenuOpen(false); localStorage.setItem('cf-new-user', '1'); window.location.reload() }} style={menuItem}>Restart guide</button>
             <div style={{ height: 1, background: 'var(--border-soft)' }} />
             <button onClick={signOut} style={{ ...menuItem, color: 'var(--danger)' }}>Sign out</button>
           </div>

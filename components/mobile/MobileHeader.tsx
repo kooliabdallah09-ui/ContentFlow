@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import { useCredits } from '@/lib/CreditsContext'
 import { NotificationsDropdown } from '@/components/NotificationsDropdown'
+import { ImalayaMark } from '@/components/ImalayaMark'
 
 interface MobileHeaderProps {
   title?: string
@@ -21,7 +22,7 @@ interface MobileHeaderProps {
   onToggleTheme?: () => void
 }
 
-const TAB_ROOTS = ['/library', '/campaigns', '/you']
+const TAB_ROOTS = ['/library', '/watchlist', '/you']
 
 export function MobileHeader({ title, hideCredits }: MobileHeaderProps) {
   const router = useRouter()
@@ -35,9 +36,7 @@ export function MobileHeader({ title, hideCredits }: MobileHeaderProps) {
     <div className="mx-bar">
       {isHome ? (
         <Link href="/dashboard" aria-label="Home" data-press className="mx-logo">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden>
-            <path d="M12 3l9 9-9 9-9-9z" /><path d="M12 8l4 4-4 4-4-4z" />
-          </svg>
+          <ImalayaMark size={20} />
         </Link>
       ) : !isTabRoot ? (
         <button onClick={() => router.back()} aria-label="Back" data-press className="mx-ib">

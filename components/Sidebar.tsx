@@ -7,7 +7,7 @@ import { useCredits } from '@/lib/CreditsContext'
 import { useRouter } from 'next/navigation'
 import { getSupabase } from '@/lib/auth'
 import { canAccessInfluencerStudio, canAccessBrandLaunch, canAccessStudio, canAccessBusinessCard, canAccessMotionAds } from '@/lib/pov-access'
-import { Logo } from '@/components/Logo'
+import { ImalayaMark } from '@/components/ImalayaMark'
 
 interface SidebarProps {
   currentPath: string
@@ -30,6 +30,9 @@ const PaletteIcon = () => (
 const PlusIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14"/></svg>
 )
+const SpyIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>
+)
 const EyeIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
 )
@@ -42,7 +45,6 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
   const displayBalance = creditBalance ?? 0
   const planLabel = creditPlan ? creditPlan.charAt(0).toUpperCase() + creditPlan.slice(1) + ' plan' : 'Free plan'
   const isPaidPlan = creditPlan && creditPlan !== 'free'
-  const creditPercentage = Math.min((displayBalance / 500) * 100, 100)
 
   const [influencerAccess, setInfluencerAccess] = useState(false)
   const [brandLaunchAccess, setBrandLaunchAccess] = useState(false)
@@ -102,6 +104,12 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
   }
 
   const toolItems: { href: string; label: string; icon: React.ReactNode; show: boolean; match?: string[] }[] = [
+    { href: '/campaigns', label: 'Campaigns', icon: <Icon.Calendar />, show: true },
+    { href: '/planner', label: 'Planner', icon: <Icon.Calendar />, show: true },
+    { href: '/generate/hooks', label: 'Hook batch', icon: <Icon.Grid />, show: true },
+    { href: '/generate/teardown', label: 'Ad teardown', icon: <EyeIcon />, show: true },
+    { href: '/influencers', label: 'Creators', icon: <UserIcon />, show: influencerAccess },
+    { href: '/scenes', label: 'Scenes', icon: <ImageIconSmall />, show: influencerAccess },
     { href: '/generate/ugc', label: 'Video studio', icon: <Icon.Video />, show: true, match: ['/generate/ugc', '/generate/video', '/generate/screen-demo'] },
     { href: '/generate/image', label: 'Image', icon: <Icon.Image />, show: true },
     { href: '/generate/voice', label: 'Voiceover', icon: <Icon.Voice />, show: true },
@@ -129,7 +137,7 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
       {collapsed ? (
         <div style={{ width: 56, display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '12px 0 6px', gap: 4 }}>
           <Link href="/" style={{ width: 56, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <span className="brand-mark" style={{ width: 28, height: 28, flexShrink: 0 }}><Logo size={28} /></span>
+            <span className="brand-mark" style={{ width: 22, height: 22, flexShrink: 0 }}><ImalayaMark size={22} /></span>
           </Link>
           {!mobileOpen && (
             <button
@@ -144,8 +152,8 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
       ) : (
         <div style={{ display: 'flex', alignItems: 'center', padding: '16px 14px 12px', gap: 10 }}>
           <Link href="/" className="brand" style={{ padding: 0, flex: 1, gap: 9 }}>
-            <span className="brand-mark" style={{ width: 26, height: 26 }}><Logo size={26} /></span>
-            <div className="brand-name">Content<em>flow</em></div>
+            <span className="brand-mark" style={{ width: 20, height: 20 }}><ImalayaMark size={20} /></span>
+            <div className="brand-name">Imalaya</div>
           </Link>
           {!mobileOpen && (
             <button
@@ -169,30 +177,16 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
 
       <nav className="rail-section" style={{ marginTop: 10 }}>
         {link('/dashboard', 'Home', <Icon.Dashboard />, isActive('/dashboard'))}
+        {link('/watchlist', 'Spy', <SpyIcon />, isActive('/watchlist'))}
         {link('/library', 'Library', <Icon.Library />, isActive('/library'))}
-        {link('/campaigns', 'Campaigns', <Icon.Calendar />, isActive('/campaigns'))}
-        {link('/planner', 'Planner', <Icon.Calendar />, isActive('/planner'))}
-        {link('/generate/hooks', 'Hook batch', <Icon.Grid />, isActive('/generate/hooks'))}
+        {link('/analytics', 'Results', <Icon.TrendUp />, isActive('/analytics'))}
+        {influencerAccess && link('/generate/products', 'Products', <Icon.Package />, isActive('/generate/products'))}
+        {link('/settings/brand', 'Brand kit', <PaletteIcon />, isActive('/settings/brand'))}
       </nav>
 
       <div className="rail-section">
-        <div className="rail-label">Assets</div>
-        {influencerAccess && link('/influencers', 'Creators', <UserIcon />, isActive('/influencers'))}
-        {influencerAccess && link('/generate/products', 'Products', <Icon.Package />, isActive('/generate/products'))}
-        {influencerAccess && link('/scenes', 'Scenes', <ImageIconSmall />, isActive('/scenes'))}
-        {link('/settings/brand', 'Brand kit', <PaletteIcon />, isActive('/settings/brand'))}
-      </div>
-
-      <div className="rail-section">
-        <div className="rail-label">Research</div>
-        {link('/generate/teardown', 'Ad teardown', <Icon.Search />, isActive('/generate/teardown'))}
-        {link('/watchlist', 'Watchlist', <EyeIcon />, isActive('/watchlist'))}
-        {link('/analytics', 'Analytics', <Icon.TrendUp />, isActive('/analytics'))}
-      </div>
-
-      <div className="rail-section">
         <button type="button" className="rail-label rail-toggle" onClick={toggleTools} aria-expanded={showTools}>
-          <span>More tools</span>
+          <span>More</span>
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: showTools ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }}><polyline points="9 18 15 12 9 6"/></svg>
         </button>
         {showTools && toolItems.filter(t => t.show).map(t => (
@@ -204,7 +198,6 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
         <div className="rail-credits" onClick={() => router.push('/settings/billing')} role="link" tabIndex={0}
           onKeyDown={e => { if (e.key === 'Enter') router.push('/settings/billing') }}>
           <div className="rail-credits-row"><span>Credits</span><b>{displayBalance.toLocaleString()}</b></div>
-          <div className="rail-meter"><i style={{ width: `${creditPercentage}%` }} /></div>
           <div className="rail-credits-row">
             <span>{planLabel}</span>
             {!isPaidPlan && <span className="rail-upgrade">Upgrade</span>}
@@ -224,12 +217,6 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
             {screenshotMode ? 'Exit screenshot mode' : 'Screenshot mode'}
           </button>
         )}
-        <button
-          onClick={() => { localStorage.setItem('cf-new-user', '1'); window.location.reload() }}
-          className="rail-ghost"
-        >
-          Restart guide
-        </button>
       </div>
     </aside>
   )

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { getSupabase, signInWithGoogle } from '@/lib/auth'
-import { Logo } from '@/components/Logo'
+import { ImalayaMark } from '@/components/ImalayaMark'
 
 // Where to land after signup. Read at submit time from the live URL so we
 // don't need useSearchParams (which would force a Suspense boundary here).
@@ -74,8 +74,8 @@ export default function SignupPage() {
     <div style={{ background: 'var(--bg)', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <div style={{ maxWidth: 420, width: '100%' }}>
         <Link href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, marginBottom: 48 }}>
-          <span className="brand-mark" style={{ width: 56, height: 56 }}><Logo size={56} /></span>
-          <div className="brand-name" style={{ fontSize: 16 }}>Content<em>flow</em></div>
+          <span className="brand-mark" style={{ width: 24, height: 24 }}><ImalayaMark size={24} /></span>
+          <div className="brand-name" style={{ fontSize: 16 }}>Imalaya</div>
         </Link>
 
         <div style={{ marginBottom: 32 }}>

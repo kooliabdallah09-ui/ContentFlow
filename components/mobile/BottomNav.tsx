@@ -1,6 +1,6 @@
 'use client'
 
-// Press Proof tab bar: Home · Library · [Create] · Plan · You.
+// Imalaya tab bar: Home · Spy · [Create] · Library · You.
 // Create is a raised key in the middle that opens a bottom sheet, so the
 // primary action is one thumb tap away from anywhere in the app.
 // Styles live in globals.css under .mx-*.
@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/auth'
-import { House, Library, Plus, CalendarDays, User, ChevronRight, ChevronLeft } from 'lucide-react'
+import { House, Library, Plus, Radar, User, ChevronRight, ChevronLeft } from 'lucide-react'
 import { Sheet } from './Sheet'
 import { Icon } from '@/components/Icons'
 import { CREATE_OPTIONS } from '@/lib/create-options'
@@ -24,11 +24,11 @@ interface Tab {
 
 const LEFT_TABS: Tab[] = [
   { href: '/dashboard', label: 'Home',    Glyph: House,        match: p => p === '/dashboard' || p === '/' },
-  { href: '/library',   label: 'Library', Glyph: Library,      match: p => p.startsWith('/library') },
+  { href: '/watchlist', label: 'Spy',     Glyph: Radar,        match: p => p.startsWith('/watchlist') },
 ]
 
 const RIGHT_TABS: Tab[] = [
-  { href: '/campaigns', label: 'Plan', Glyph: CalendarDays, match: p => p.startsWith('/campaigns') },
+  { href: '/library',   label: 'Library', Glyph: Library,     match: p => p.startsWith('/library') },
   { href: '/you',       label: 'You',  Glyph: User,         match: p => p.startsWith('/you') || p.startsWith('/settings') },
 ]
 

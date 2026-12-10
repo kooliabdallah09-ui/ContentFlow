@@ -62,40 +62,40 @@ export default function RootLayout({
 
   useEffect(() => {
     const titles: Record<string, string> = {
-      '/': 'ContentFlow Web — AI Content Studio',
-      '/dashboard': 'Dashboard — ContentFlow Web',
-      '/you': 'You — ContentFlow Web',
-      '/campaigns': 'Campaigns — ContentFlow Web',
-      '/library': 'Library — ContentFlow Web',
-      '/watchlist': 'Ad Watchlist — ContentFlow Web',
-      '/analytics': 'Analytics — ContentFlow Web',
-      '/generate/blog': 'Blog Post — ContentFlow Web',
-      '/generate/social': 'Social Post — ContentFlow Web',
-      '/generate/email': 'Email — ContentFlow Web',
-      '/generate/image': 'Image — ContentFlow Web',
-      '/generate/voice': 'Voiceover — ContentFlow Web',
-      '/generate/video': 'Video — ContentFlow Web',
-      '/ask': 'Chat — ContentFlow Web',
-      '/generate/ugc': 'UGC Package — ContentFlow Web',
-      '/generate/business-card': 'Business Card — ContentFlow Web',
-      '/editor': 'Video Editor — ContentFlow Web',
-      '/settings': 'Settings — ContentFlow Web',
-      '/settings/brand': 'Brand Settings — ContentFlow Web',
-      '/settings/account': 'Account — ContentFlow Web',
-      '/settings/billing': 'Billing — ContentFlow Web',
-      '/settings/integrations': 'Integrations — ContentFlow Web',
-      '/onboarding': 'Get Started — ContentFlow Web',
-      '/onboarding/brand': 'Brand Setup — ContentFlow Web',
-      '/onboarding/plan': 'Content Plan — ContentFlow Web',
-      '/auth/login': 'Log In — ContentFlow Web',
-      '/auth/signup': 'Sign Up — ContentFlow Web',
-      '/pricing': 'Pricing — ContentFlow Web',
-      '/privacy': 'Privacy Policy — ContentFlow Web',
-      '/help': 'Help — ContentFlow Web',
-      '/teardown': 'Free Ad Teardown — ContentFlow Web',
-      '/generate/teardown': 'Ad Teardown — ContentFlow Web',
+      '/': 'Imalaya — AI ads for online stores',
+      '/dashboard': 'Home — Imalaya',
+      '/you': 'You — Imalaya',
+      '/campaigns': 'Campaigns — Imalaya',
+      '/library': 'Library — Imalaya',
+      '/watchlist': 'Spy — Imalaya',
+      '/analytics': 'Results — Imalaya',
+      '/generate/blog': 'Blog Post — Imalaya',
+      '/generate/social': 'Social Post — Imalaya',
+      '/generate/email': 'Email — Imalaya',
+      '/generate/image': 'Image — Imalaya',
+      '/generate/voice': 'Voiceover — Imalaya',
+      '/generate/video': 'Video — Imalaya',
+      '/ask': 'Chat — Imalaya',
+      '/generate/ugc': 'UGC Package — Imalaya',
+      '/generate/business-card': 'Business Card — Imalaya',
+      '/editor': 'Video Editor — Imalaya',
+      '/settings': 'Settings — Imalaya',
+      '/settings/brand': 'Brand Settings — Imalaya',
+      '/settings/account': 'Account — Imalaya',
+      '/settings/billing': 'Billing — Imalaya',
+      '/settings/integrations': 'Integrations — Imalaya',
+      '/onboarding': 'Get Started — Imalaya',
+      '/onboarding/brand': 'Brand Setup — Imalaya',
+      '/onboarding/plan': 'Content Plan — Imalaya',
+      '/auth/login': 'Log In — Imalaya',
+      '/auth/signup': 'Sign Up — Imalaya',
+      '/pricing': 'Pricing — Imalaya',
+      '/privacy': 'Privacy Policy — Imalaya',
+      '/help': 'Help — Imalaya',
+      '/teardown': 'Free Ad Teardown — Imalaya',
+      '/generate/teardown': 'Ad Teardown — Imalaya',
     }
-    document.title = titles[pathname] ?? 'ContentFlow Web'
+    document.title = titles[pathname] ?? 'Imalaya'
   }, [pathname])
 
   const toggleTheme = () => {
@@ -167,7 +167,7 @@ export default function RootLayout({
               <div style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'center' }}>
                 <div style={{ width: '32px', height: '32px', borderRadius: '50%', border: '4px solid var(--accent)', borderTopColor: 'transparent', animation: 'spin 1s linear infinite' }} />
               </div>
-              <p style={{ color: 'var(--ink-mute)' }}>Loading ContentFlow...</p>
+              <p style={{ color: 'var(--ink-mute)' }}>Loading…</p>
               <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
             </div>
           </div>
@@ -183,7 +183,7 @@ export default function RootLayout({
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
         <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-        <meta name="theme-color" content="#EDEAE0" />
+        <meta name="theme-color" content="#FAFAFA" />
 
         {/* Fonts — Geist (sans), Geist Mono (numbers/labels), Instrument
            Serif italic (display). Used by the mobile-native shell. */}
@@ -200,8 +200,8 @@ export default function RootLayout({
 
         {/* Open Graph */}
         <meta property="og:type" content="website" />
-        <meta property="og:site_name" content="ContentFlow" />
-        <meta property="og:title" content="ContentFlow — AI Content Studio for Brands" />
+        <meta property="og:site_name" content="Imalaya" />
+        <meta property="og:title" content="Imalaya — AI ads for online stores" />
         <meta property="og:description" content="Turn one product photo into UGC ads, product shots, captions, blog posts and emails — all from one brand profile. No creator needed." />
         <meta property="og:image" content="https://contentflow-web.com/og-image.png" />
         <meta property="og:image:width" content="1200" />
@@ -210,7 +210,7 @@ export default function RootLayout({
 
         {/* Twitter / X */}
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content="ContentFlow — AI Content Studio for Brands" />
+        <meta name="twitter:title" content="Imalaya — AI ads for online stores" />
         <meta name="twitter:description" content="Turn one product photo into UGC ads, product shots, captions, blog posts and emails — all from one brand profile. No creator needed." />
         <meta name="twitter:image" content="https://contentflow-web.com/og-image.png" />
       </head>
