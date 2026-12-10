@@ -8,7 +8,7 @@ export default function HelpPage() {
       <MarketingHeader />
       <ComingSoon
         feature="Help Center"
-        description="Searchable docs, video walkthroughs, troubleshooting guides, and direct support. Until then, use Ask AI in the sidebar — it knows everything about ContentFlow."
+        description="Searchable docs, video walkthroughs, troubleshooting guides, and direct support. Until then, use Ask AI in the sidebar — it knows everything about Imalaya."
         alternative={{ label: 'Ask AI', href: '/ask' }}
       />
       <MarketingFooter />

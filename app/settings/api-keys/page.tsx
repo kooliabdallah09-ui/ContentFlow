@@ -90,7 +90,7 @@ export default function ApiKeysPage() {
           MCP <em>API keys</em>
         </h1>
         <p style={{ fontSize: 14.5, color: 'var(--ink-dim)', maxWidth: 620, margin: 0, lineHeight: 1.65 }}>
-          Connect ContentFlow to Claude Desktop, Cursor, Claude Code, or any MCP-compatible client. Each key ties to your account and can generate content on your behalf.
+          Connect Imalaya to Claude Desktop, Cursor, Claude Code, or any MCP-compatible client. Each key ties to your account and can generate content on your behalf.
         </p>
       </div>
 
@@ -245,7 +245,7 @@ export default function ApiKeysPage() {
             </div>
             or
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5, background: 'var(--bg)', padding: 10, border: '1px solid var(--line)', borderRadius: 5, margin: '8px 0' }}>
-              Call generate_social_captions with topic &quot;launching ContentFlow&quot; for Instagram and X
+              Call generate_social_captions with topic &quot;launching Imalaya&quot; for Instagram and X
             </div>
           </li>
           <li>

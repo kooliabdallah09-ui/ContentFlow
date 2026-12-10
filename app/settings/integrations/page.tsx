@@ -178,7 +178,7 @@ export default function IntegrationsPage() {
           Integrations
         </h1>
         <p style={{ fontSize: 14, color: 'var(--ink-dim)', margin: '8px 0 0' }}>
-          Connect external services to extend ContentFlow.
+          Connect external services to extend Imalaya.
         </p>
       </header>
 

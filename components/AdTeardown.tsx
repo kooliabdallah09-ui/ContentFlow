@@ -48,7 +48,7 @@ const FRAME_MAX_EDGE_ANON = 512
 
 const STEPS = ['Sampling frames', 'Reading composition', 'Mapping the beats', 'Writing your prompt'] as const
 
-const ACCENT_APP = '#b91c1c'
+const ACCENT_APP = 'var(--ink)'
 
 // Shared by the public /teardown page (marketing chrome) and the in-app
 // /generate/teardown page (app shell). `signupNext` is where a converting
@@ -310,7 +310,7 @@ export function AdTeardown({ signupNext = '/generate/teardown', variant = 'app' 
             <div style={{
               position: 'absolute', top: -120, left: '50%', transform: 'translateX(-50%)',
               width: 560, height: 260, borderRadius: '50%', pointerEvents: 'none',
-              background: `radial-gradient(ellipse, rgba(185,28,28,${dragging ? 0.22 : 0.11}) 0%, transparent 70%)`,
+              background: pub ? `radial-gradient(ellipse, rgba(185,28,28,${dragging ? 0.22 : 0.11}) 0%, transparent 70%)` : 'none',
               transition: 'background 200ms',
             }} />
 
@@ -353,7 +353,7 @@ export function AdTeardown({ signupNext = '/generate/teardown', variant = 'app' 
               ) : (
                 <span style={{
                   display: 'inline-block', padding: '12px 26px', borderRadius: 6,
-                  background: ACCENT, color: '#fff', fontSize: 14, fontWeight: 600,
+                  background: ACCENT, color: pub ? '#fff' : 'var(--on-ink)', fontSize: 14, fontWeight: 600,
                 }}>
                   Choose a video
                 </span>
@@ -404,7 +404,7 @@ export function AdTeardown({ signupNext = '/generate/teardown', variant = 'app' 
                 <div className="td-scan" style={{
                   position: 'absolute', left: 0, right: 0, height: 3,
                   background: `linear-gradient(90deg, transparent, ${ACCENT}, transparent)`,
-                  boxShadow: `0 0 18px 5px rgba(185,28,28,0.5)`,
+                  boxShadow: pub ? `0 0 18px 5px rgba(185,28,28,0.5)` : 'none',
                 }} />
               </>
             )}
@@ -437,7 +437,7 @@ export function AdTeardown({ signupNext = '/generate/teardown', variant = 'app' 
                         background: done ? ACCENT : 'transparent',
                         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                       }}>
-                        {done && <Check size={11} color="#fff" strokeWidth={3} />}
+                        {done && <Check size={11} color={pub ? '#fff' : 'var(--on-ink)'} strokeWidth={3} />}
                         {active && <Loader2 size={11} className="animate-spin" color={ACCENT} />}
                       </span>
                       {s}
@@ -448,7 +448,7 @@ export function AdTeardown({ signupNext = '/generate/teardown', variant = 'app' 
             ) : (
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 <button onClick={analyze} disabled={!duration} style={{
-                  padding: '13px 26px', borderRadius: 6, background: ACCENT, color: '#fff',
+                  padding: '13px 26px', borderRadius: 6, background: ACCENT, color: pub ? '#fff' : 'var(--on-ink)',
                   border: 'none', fontSize: 14, fontWeight: 600, cursor: duration ? 'pointer' : 'wait',
                 }}>
                   Tear it down →
@@ -497,7 +497,7 @@ export function AdTeardown({ signupNext = '/generate/teardown', variant = 'app' 
             <div style={{
               position: 'absolute', top: -100, right: -60, width: 420, height: 240,
               borderRadius: '50%', pointerEvents: 'none',
-              background: 'radial-gradient(ellipse, rgba(185,28,28,0.10) 0%, transparent 70%)',
+              background: pub ? 'radial-gradient(ellipse, rgba(185,28,28,0.10) 0%, transparent 70%)' : 'none',
             }} />
             <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -584,7 +584,7 @@ export function AdTeardown({ signupNext = '/generate/teardown', variant = 'app' 
                         width: 23, height: 23, borderRadius: '50%',
                         background: i === 0 ? ACCENT : 'var(--bg)',
                         border: `1.5px solid ${i === 0 ? ACCENT : 'var(--border)'}`,
-                        color: i === 0 ? '#fff' : 'var(--ink-mute)',
+                        color: i === 0 ? (pub ? '#fff' : 'var(--on-ink)') : 'var(--ink-mute)',
                         fontSize: 11, fontFamily: 'var(--font-mono)', fontWeight: 600,
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                       }}>{i + 1}</div>
@@ -690,7 +690,7 @@ export function AdTeardown({ signupNext = '/generate/teardown', variant = 'app' 
                   Free account, 30 credits, no card.
                 </p>
                 <Link href={`/auth/signup?next=${encodeURIComponent(signupNext)}`} style={{
-                  padding: '11px 22px', borderRadius: 6, background: ACCENT, color: '#fff',
+                  padding: '11px 22px', borderRadius: 6, background: ACCENT, color: pub ? '#fff' : 'var(--on-ink)',
                   textDecoration: 'none', fontSize: 13.5, fontWeight: 600,
                 }}>
                   Unlock the transcript →
@@ -727,7 +727,7 @@ export function AdTeardown({ signupNext = '/generate/teardown', variant = 'app' 
             <div style={{
               position: 'absolute', bottom: -140, left: '50%', transform: 'translateX(-50%)',
               width: 520, height: 260, borderRadius: '50%', pointerEvents: 'none',
-              background: 'radial-gradient(ellipse, rgba(185,28,28,0.12) 0%, transparent 70%)',
+              background: pub ? 'radial-gradient(ellipse, rgba(185,28,28,0.12) 0%, transparent 70%)' : 'none',
             }} />
             <div style={{ position: 'relative' }}>
               <div style={{ fontFamily: 'var(--font-serif)', fontSize: 27, marginBottom: 8, letterSpacing: '-0.01em' }}>
@@ -738,7 +738,7 @@ export function AdTeardown({ signupNext = '/generate/teardown', variant = 'app' 
               </p>
               <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
                 <button onClick={useForUGC} style={{
-                  padding: '14px 30px', borderRadius: 6, background: ACCENT, color: '#fff',
+                  padding: '14px 30px', borderRadius: 6, background: ACCENT, color: pub ? '#fff' : 'var(--on-ink)',
                   border: 'none', fontSize: 14.5, fontWeight: 600, cursor: 'pointer',
                 }}>
                   {signedIn ? 'Build this ad for my product →' : 'Build this for my product — free →'}

@@ -2963,3 +2963,15 @@ html[data-ui="press"] .mx-logo { background: transparent; border: 0; color: var(
 html[data-ui="press"] .mx-tab span { font-family: var(--font-sans); text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 500; }
 html[data-ui="press"] .rail { scrollbar-width: thin; scrollbar-color: transparent transparent; }
 html[data-ui="press"] .rail:hover { scrollbar-color: var(--border-strong) transparent; }
+
+/* Imalaya: retire the old print details app-wide (inline styles included).
+   Small mono UPPERCASE labels become plain small grey text; italic accent
+   words become normal text. */
+html[data-ui="press"] main [style*="text-transform: uppercase"][style*="font-mono"],
+html[data-ui="press"] main [style*="text-transform:uppercase"][style*="font-mono"] {
+  font-family: var(--font-sans) !important; text-transform: none !important; letter-spacing: 0 !important;
+  font-size: 12.5px !important; font-weight: 500 !important;
+}
+html[data-ui="press"] main [style*="font-style: italic"]:not(input):not(textarea),
+html[data-ui="press"] main em:not(.keep-em) { font-style: normal !important; font-family: inherit !important; }
+html[data-ui="press"] .page-meta { font-family: var(--font-sans); text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--ink-mute); }

@@ -233,7 +233,7 @@ export default function BrandSettingsPage() {
             <label className="form-label">Company / brand name</label>
             <input className="input" value={form.companyName}
               onChange={e => update('companyName', e.target.value)}
-              placeholder="e.g. ContentFlow" disabled={saving} />
+              placeholder="e.g. Glow Skin" disabled={saving} />
           </div>
 
           <div className="form-row">

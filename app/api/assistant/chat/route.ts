@@ -74,7 +74,7 @@ const TOOL_DEFS: Record<string, Anthropic.Tool> = {
   },
   open_generator: {
     name: 'open_generator',
-    description: "Route the user to a ContentFlow generator page. Use this AS SOON as you know which generator fits — do not ask clarifying questions first. The generator collects the details itself. Optionally include the user's original request as prefillTopic so the target page pre-fills the topic / prompt field.",
+    description: "Route the user to an Imalaya generator page. Use this AS SOON as you know which generator fits — do not ask clarifying questions first. The generator collects the details itself. Optionally include the user's original request as prefillTopic so the target page pre-fills the topic / prompt field.",
     input_schema: {
       type: 'object',
       properties: {

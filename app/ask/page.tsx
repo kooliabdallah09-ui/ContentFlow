@@ -52,7 +52,7 @@ const SUGGESTION_GROUPS: { title: string; prompts: string[] }[] = [
   {
     title: 'Behind the scenes',
     prompts: [
-      'What AI models power ContentFlow?',
+      'What AI models power Imalaya?',
       'Is there a watermark on the free plan?',
       'How are captions synced?',
     ],
@@ -237,7 +237,7 @@ export default function AskPage() {
               How can I help you <span style={{ fontStyle: 'italic' }}>create?</span>
             </h1>
             <p style={{ fontSize: 14.5, color: 'var(--ink-dim)', margin: '2px 0 18px', maxWidth: 420, lineHeight: 1.55 }}>
-              Ask about scripts, hooks, tiers, credits, the UGC pipeline — anything ContentFlow.
+              Ask about scripts, hooks, tiers, credits, the UGC pipeline — anything Imalaya.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, width: '100%', maxWidth: 540 }}>
               {SUGGESTION_GROUPS.flatMap(g => g.prompts).slice(0, 4).map(p => (
@@ -406,7 +406,7 @@ export default function AskPage() {
           </button>
         </div>
         <p style={{ margin: '10px 0 0', textAlign: 'center', fontSize: 11.5, color: 'var(--ink-faint)' }}>
-          ContentFlow AI can make mistakes. Double-check important details.
+          Imalaya AI can make mistakes. Double-check important details.
         </p>
       </form>
     </main>

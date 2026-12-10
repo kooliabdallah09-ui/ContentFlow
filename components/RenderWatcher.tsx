@@ -29,7 +29,7 @@ export function RenderWatcher() {
         aria-hidden
         style={{
           width: 9, height: 9, borderRadius: '50%',
-          background: '#b91c1c', flexShrink: 0,
+          background: 'var(--good)', flexShrink: 0,
           animation: 'rw-pulse 1.4s ease-in-out infinite',
         }}
       />

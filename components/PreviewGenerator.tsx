@@ -173,7 +173,7 @@ export function PreviewGenerator({ compact = false }: PreviewGeneratorProps) {
           fontSize: 10.5, letterSpacing: '0.14em', textTransform: 'uppercase',
           color: 'rgba(230, 210, 195, 0.65)',
         }}>
-          <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: '#b91c1c', boxShadow: '0 0 8px rgba(185, 28, 28, 0.6)' }} />
+          <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: 'var(--good)' }} />
           Paste a product URL
         </div>
 

@@ -312,7 +312,7 @@ export default function AnalyticsPage() {
     <main className="content">
       <div className="an-head an-rise">
         <div>
-          <div className="page-meta">Analytics</div>
+          <div className="page-meta">Results</div>
           <h1 className="page-title">Your content, <em>by the numbers.</em></h1>
         </div>
         <div className="an-seg" role="tablist" aria-label="Date range">

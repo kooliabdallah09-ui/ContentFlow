@@ -298,7 +298,7 @@ export default function BillingPage() {
               title="Admin: cancel every active + pending Dodo subscription for this account"
               style={{
                 padding: '9px 14px', borderRadius: 5,
-                border: '1px solid var(--danger)', background: 'rgba(185,28,28,0.08)',
+                border: '1px solid var(--danger)', background: 'var(--danger-soft)',
                 fontSize: 12, fontWeight: 600, color: 'var(--danger)', cursor: 'pointer',
                 opacity: upgradeLoading === 'cancel-all' ? 0.5 : 1,
               }}>
@@ -579,11 +579,11 @@ export default function BillingPage() {
       {/* Competitor comparison table */}
       <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '20px 24px', overflowX: 'auto' }}>
         <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--ink)', marginBottom: 4, marginTop: 0, letterSpacing: '-0.01em' }}>How we compare</h3>
-        <p style={{ fontSize: 12.5, color: 'var(--ink-mute)', marginTop: 0, marginBottom: 16 }}>ContentFlow vs. the alternatives — more features, taxes included, a fraction of the price.</p>
+        <p style={{ fontSize: 12.5, color: 'var(--ink-mute)', marginTop: 0, marginBottom: 16 }}>Imalaya vs. the alternatives — more features, taxes included, a fraction of the price.</p>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
           <thead>
             <tr style={{ borderBottom: '1px solid var(--border)' }}>
-              {['Feature', 'ContentFlow', 'Arcads', 'Creatify', 'HeyGen', 'Higgsfield'].map((h, i) => (
+              {['Feature', 'Imalaya', 'Arcads', 'Creatify', 'HeyGen', 'Higgsfield'].map((h, i) => (
                 <th key={h} style={{ padding: '8px 10px', textAlign: i === 0 ? 'left' : 'center', fontWeight: 700, color: i === 1 ? 'var(--ink)' : 'var(--ink-mute)', whiteSpace: 'nowrap', background: i === 1 ? 'rgba(0,0,0,0.03)' : 'transparent' }}>{h}</th>
               ))}
             </tr>

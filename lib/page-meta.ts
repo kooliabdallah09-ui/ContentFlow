@@ -19,8 +19,8 @@ interface PageMeta {
 // nested routes inherit their parent's variant unless overridden earlier.
 const REGISTRY: Array<{ match: (p: string) => boolean; meta: PageMeta }> = [
   // ── Public / marketing / legal — no app chrome ───────────────
-  { match: p => p === '/',                        meta: { title: 'ContentFlow', variant: 'public' } },
-  { match: p => p === '/landing',                 meta: { title: 'ContentFlow', variant: 'public' } },
+  { match: p => p === '/',                        meta: { title: 'Imalaya', variant: 'public' } },
+  { match: p => p === '/landing',                 meta: { title: 'Imalaya', variant: 'public' } },
   { match: p => p.startsWith('/pricing'),         meta: { title: 'Pricing',     variant: 'public' } },
   { match: p => p.startsWith('/privacy'),         meta: { title: 'Privacy',     variant: 'public' } },
   { match: p => p.startsWith('/terms'),           meta: { title: 'Terms',       variant: 'public' } },
@@ -81,7 +81,7 @@ const REGISTRY: Array<{ match: (p: string) => boolean; meta: PageMeta }> = [
 ]
 
 function fallback(path: string): PageMeta {
-  const seg = path.split('/').filter(Boolean).pop() ?? 'ContentFlow'
+  const seg = path.split('/').filter(Boolean).pop() ?? 'Imalaya'
   const title = seg.replace(/-/g, ' ').replace(/^\w/, c => c.toUpperCase())
   return { title, variant: 'app' }
 }

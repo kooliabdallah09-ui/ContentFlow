@@ -2483,7 +2483,7 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
         <div className="form-row">
           <label className="form-label">Product name</label>
           <input className="input" value={productName} onChange={e => { setProductName(e.target.value); if (useBrand) setUseBrand(false) }}
-            placeholder="e.g. ContentFlow" disabled={isLoading} />
+            placeholder="e.g. Glow Skin" disabled={isLoading} />
         </div>
 
         <div className="form-row">

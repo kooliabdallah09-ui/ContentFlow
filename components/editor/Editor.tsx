@@ -1,4 +1,5 @@
 'use client'
+import { ImalayaMark } from '@/components/ImalayaMark'
 
 // The video editor: puts the panels, preview and timeline together and holds
 // every action that changes the project.
@@ -522,7 +523,7 @@ export default function Editor({ videoUrl = '', aspect = '9:16' }: { videoUrl?: 
       <header className={c('top')}>
         <div className={c('top-start')}>
           <IconButton icon={ChevronLeft} label="Back to Library" onClick={() => router.push('/library')} />
-          <img className={c('logo')} src="/lp/assets/logo-mark.png" alt="ContentFlow" />
+          <span className={c('logo')} style={{ display: 'grid', placeItems: 'center', color: 'var(--ink, currentColor)' }}><ImalayaMark size={18} /></span>
           <div className={c('project')}>
             <input value={project.name} aria-label="Project name" spellCheck={false} maxLength={60} onChange={e => { const name = e.target.value; edit(p => ({ ...p, name }), 'name') }} />
             <span className={c('saved', editor.saveState !== 'saved' && 'busy')} title="Drafts are kept in this browser"><i /><span>{editor.saveState === 'saved' ? 'Saved' : editor.saveState === 'saving' ? 'Saving' : 'Not saved'}</span></span>

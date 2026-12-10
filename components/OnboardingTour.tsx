@@ -129,7 +129,7 @@ function IlluBrand() {
         {/* Name + Description */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ height: 38, borderRadius: 5, border: '1px solid var(--border)', background: 'var(--bg-elev)', padding: '0 12px', display: 'flex', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--ink)', fontWeight: 600 }}>ContentFlow</span>
+            <span style={{ fontSize: 13, color: 'var(--ink)', fontWeight: 600 }}>Imalaya</span>
           </div>
           <div style={{ height: 60, borderRadius: 5, border: '1px solid var(--border)', background: 'var(--bg-elev)', padding: '10px 12px' }}>
             <span style={{ fontSize: 12.5, color: 'var(--ink-mute)' }}>AI content studio for brand marketers…</span>
@@ -435,7 +435,7 @@ const STEPS: {
     label: 'Welcome',
     title: 'Your AI content studio is ready.',
     illustration: <IlluDashboard />,
-    body: <>ContentFlow turns your product into <strong>scroll-stopping ads</strong>, <strong>lifestyle shoots</strong>, and <strong>branded content</strong> — <strong>fully AI-generated</strong>. No photographer, no crew, no agency. Follow this short guide to set everything up correctly before you start creating.</>,
+    body: <>Imalaya turns your product into <strong>scroll-stopping ads</strong>, <strong>lifestyle shoots</strong>, and <strong>branded content</strong> — <strong>fully AI-generated</strong>. No photographer, no crew, no agency. Follow this short guide to set everything up correctly before you start creating.</>,
     tip: null,
     cta: 'Start the setup',
     href: null,

@@ -157,7 +157,7 @@ export default function AppAssistant() {
                 <MessageCircle size={15} />
               </div>
               <div>
-                <p style={{ margin: 0, fontSize: 13, fontWeight: 600, letterSpacing: '-0.01em' }}>Ask ContentFlow</p>
+                <p style={{ margin: 0, fontSize: 13, fontWeight: 600, letterSpacing: '-0.01em' }}>Ask Imalaya</p>
                 <p style={{ margin: 0, fontSize: 10.5, color: 'var(--ink-mute)' }}>Powered by AI</p>
               </div>
             </div>
@@ -197,7 +197,7 @@ export default function AppAssistant() {
             {messages.length === 0 && (
               <div style={{ marginBottom: '8px' }}>
                 <p style={{ fontSize: '13px', color: 'var(--ink)', lineHeight: 1.5, margin: '0 0 12px' }}>
-                  Hey! Ask me anything about ContentFlow — how to make a video, plans, tier differences, why a generation failed, anything.
+                  Hey! Ask me anything about Imalaya — how to make a video, plans, tier differences, why a generation failed, anything.
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {SUGGESTIONS.map(s => (

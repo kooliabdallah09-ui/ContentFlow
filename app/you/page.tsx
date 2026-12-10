@@ -13,7 +13,7 @@ import { useCredits } from '@/lib/CreditsContext'
 const GROUPS: { label: string; items: { href: string; name: string; sub: string }[] }[] = [
   { label: 'Workspace', items: [
     { href: '/settings/brand', name: 'Brand', sub: 'Name, voice, colours and logo' },
-    { href: '/ask', name: 'Chat', sub: 'Ask ContentFlow anything' },
+    { href: '/ask', name: 'Chat', sub: 'Ask Imalaya anything' },
     { href: '/analytics', name: 'Analytics', sub: 'What you made and spent' },
     { href: '/watchlist', name: 'Ad Watchlist', sub: 'Track competitor ads' },
   ] },

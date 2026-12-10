@@ -78,7 +78,7 @@ export default function OnboardingCampaignPage() {
           <>
             <div style={{ marginBottom: 8, fontSize: 11, letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-2)' }}>Step 3 of 3</div>
             <h1 style={{ fontFamily: 'var(--font-serif, serif)', fontSize: 36, lineHeight: 1.1, margin: '0 0 10px' }}>
-              Let&apos;s see what ContentFlow can do for you.
+              Let&apos;s see what Imalaya can do for you.
             </h1>
             <p style={{ fontSize: 14.5, color: 'var(--ink-2)', lineHeight: 1.55, margin: '0 0 26px' }}>
               We&apos;ll draft six sample content ideas from your brand — hooks, settings, formats, all editable. This takes about 10 seconds. You can expand it into a full 24-shot campaign later.
@@ -130,7 +130,7 @@ export default function OnboardingCampaignPage() {
               Here are six ideas for your first campaign.
             </h1>
             <p style={{ fontSize: 14, color: 'var(--ink-2)', lineHeight: 1.55, margin: '0 0 22px' }}>
-              This is a sample of what ContentFlow can generate. You can edit any of these, expand to a full 24-shot campaign, or send them straight to the Builder.
+              This is a sample of what Imalaya can generate. You can edit any of these, expand to a full 24-shot campaign, or send them straight to the Builder.
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 22 }}>

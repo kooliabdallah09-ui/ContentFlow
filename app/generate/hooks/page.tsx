@@ -180,7 +180,7 @@ export default function HookBatchPage() {
   return (
     <div className="content" style={{ maxWidth: 860 }}>
       <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: 30, fontWeight: 400, letterSpacing: '-0.02em', margin: '0 0 6px' }}>
-        Hook <span style={{ fontStyle: 'italic', color: 'var(--accent, #A3231F)' }}>batch</span>
+        Hook batch
       </h1>
       <p style={{ fontSize: 14, color: 'var(--ink-dim)', margin: '0 0 24px', maxWidth: 560 }}>
         One product, several different openings. Render them all as cheap drafts ({DRAFT_COST} credits each), keep the winners, then remake those in full quality ({FULL_COST} credits).
@@ -240,7 +240,7 @@ export default function HookBatchPage() {
                   </label>
                   <pre style={{ margin: 0, fontFamily: 'var(--font-mono, monospace)', fontSize: 11.5, lineHeight: 1.5, whiteSpace: 'pre-wrap', color: 'var(--ink-dim)', maxHeight: 190, overflow: 'auto' }}>{h.script}</pre>
                   {run && (
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: run.status === 'error' ? '#b91c1c' : 'var(--ink)' }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, color: run.status === 'error' ? 'var(--danger)' : 'var(--ink)' }}>
                       {run.status === 'error' ? `Failed: ${run.message}` : STATUS_TEXT[run.status]}
                     </div>
                   )}
