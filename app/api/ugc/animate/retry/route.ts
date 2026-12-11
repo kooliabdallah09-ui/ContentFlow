@@ -51,6 +51,11 @@ export async function POST(request: NextRequest) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const components: any = row.components ?? {}
     const ctx = components.retryContext
+    // The grid retry ladder is a Seedance workaround. A MAGI-2 render must
+    // never be silently re-rendered on Seedance; let it fail and refund.
+    if (ctx?.engine === 'magi-2') {
+      return NextResponse.json({ error: 'No grid retry for MAGI-2 renders', exhausted: true }, { status: 409 })
+    }
     if (!ctx?.anchorFrameUrl || !ctx?.prompt) {
       return NextResponse.json({ error: 'No retry context on this generation', exhausted: true }, { status: 409 })
     }

@@ -1470,7 +1470,7 @@ export default function InfluencersPage() {
           <div style={traitLabel}>Image model</div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button onClick={() => setCreateModel('pro')} style={{ ...chip(createModel === 'pro'), flexDirection: 'column', alignItems: 'flex-start', borderRadius: 6, padding: '10px 14px' }}>
-              <span style={{ fontWeight: 700 }}>Nano Banana Pro</span>
+              <span style={{ fontWeight: 700 }}>Nano Banana 3</span>
               <span style={{ fontSize: 11, opacity: 0.8 }}>best identity fidelity · 18 cr</span>
             </button>
             <button onClick={() => setCreateModel('nb2')} style={{ ...chip(createModel === 'nb2'), flexDirection: 'column', alignItems: 'flex-start', borderRadius: 6, padding: '10px 14px' }}>

@@ -16,6 +16,32 @@ const NANO_BANANA_MODEL = 'google/nano-banana-pro'
 // Gemini API model IDs — override via env if Google renames them.
 const GOOGLE_PRO_MODEL = process.env.GOOGLE_NANO_BANANA_PRO_MODEL || 'gemini-3-pro-image'
 const GOOGLE_NB2_MODEL = process.env.GOOGLE_NANO_BANANA_MODEL || 'gemini-2.5-flash-image'
+// Nano Banana 3 (released 2026-12-08, "Stable" on the Gemini API model page).
+// It now serves every 'pro' request: Google lists it at $0.0336 (1K) /
+// $0.0504 (2K) / $0.113 (4K) per image vs Pro's $0.134 / $0.134 / $0.24.
+// If Google refuses it (not enabled on the project, not on Vertex yet, a
+// renamed id), the request falls back to Nano Banana Pro so nothing breaks.
+// Set NANO_BANANA_3=0 to go back to Pro only.
+const GOOGLE_NB3_MODEL = process.env.GOOGLE_NANO_BANANA_3_MODEL || 'gemini-nano-banana-3'
+const NB3_ON = process.env.NANO_BANANA_3 !== '0'
+type ImageModel = 'pro' | 'nb2' | 'nb3'
+// Remembers, per server instance, that NB3 was refused so later calls skip
+// straight to Pro instead of paying a failed round trip every time.
+let nb3Refused = false
+function isModelUnavailable(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  // 404 = model id unknown here. 400/403 count only when Google names the
+  // model as the problem (unsupported, not allowlisted); a billing or quota
+  // error must not switch us off NB3 for the life of the server.
+  if (/error 404\b/.test(msg)) return true
+  return /error (400|403)\b/.test(msg)
+    && /(model|publisher)/i.test(msg)
+    && /not found|not supported|unsupported|does not exist|not available|not allowlisted|no access/i.test(msg)
+    && !/billing|quota/i.test(msg)
+}
+function modelId(model: ImageModel): string {
+  return model === 'nb2' ? GOOGLE_NB2_MODEL : model === 'nb3' ? GOOGLE_NB3_MODEL : GOOGLE_PRO_MODEL
+}
 
 interface NanoBananaResult {
   imageBase64: string
@@ -94,15 +120,15 @@ async function callNanoBananaVertex(
   prompt: string,
   referenceImages: Array<{ base64: string; mimeType: string }> | undefined,
   aspectRatio: '1:1' | '4:3' | '3:4' | '16:9' | '9:16' | undefined,
-  model: 'pro' | 'nb2',
+  model: ImageModel,
   resolution: '1K' | '2K' | '4K' | undefined,
   sa: VertexServiceAccount,
 ): Promise<NanoBananaResult> {
-  const modelId = model === 'nb2' ? GOOGLE_NB2_MODEL : GOOGLE_PRO_MODEL
+  const id = modelId(model)
   const parts = buildParts(prompt, referenceImages)
   const imageConfig: Record<string, unknown> = {}
   if (aspectRatio) imageConfig.aspectRatio = aspectRatio
-  if (resolution && model === 'pro') imageConfig.imageSize = resolution
+  if (resolution && model !== 'nb2') imageConfig.imageSize = resolution
 
   const body = {
     contents: [{ role: 'user', parts }],
@@ -115,9 +141,9 @@ async function callNanoBananaVertex(
   const token = await getVertexAccessToken(sa)
   // Global endpoint drops the region prefix from the hostname; regional
   // endpoints (us-central1 etc.) keep it. Nano Banana Pro is global-only.
-  const region = model === 'pro' ? VERTEX_REGION_PRO : VERTEX_REGION_NB2
+  const region = model === 'nb2' ? VERTEX_REGION_NB2 : VERTEX_REGION_PRO
   const host = region === 'global' ? 'aiplatform.googleapis.com' : `${region}-aiplatform.googleapis.com`
-  const url = `https://${host}/v1/projects/${sa.project_id}/locations/${region}/publishers/google/models/${modelId}:generateContent`
+  const url = `https://${host}/v1/projects/${sa.project_id}/locations/${region}/publishers/google/models/${id}:generateContent`
   const res = await fetch(url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -164,18 +190,18 @@ async function callNanoBananaGoogle(
   prompt: string,
   referenceImages: Array<{ base64: string; mimeType: string }> | undefined,
   aspectRatio: '1:1' | '4:3' | '3:4' | '16:9' | '9:16' | undefined,
-  model: 'pro' | 'nb2',
+  model: ImageModel,
   resolution: '1K' | '2K' | '4K' | undefined,
 ): Promise<NanoBananaResult> {
   const apiKey = process.env.GOOGLE_GENAI_API_KEY!
-  const modelId = model === 'nb2' ? GOOGLE_NB2_MODEL : GOOGLE_PRO_MODEL
+  const id = modelId(model)
 
   const parts = buildParts(prompt, referenceImages)
 
   const imageConfig: Record<string, unknown> = {}
   if (aspectRatio) imageConfig.aspectRatio = aspectRatio
   // Gemini API image resolution knob — 4K only supported on the Pro model.
-  if (resolution && model === 'pro') imageConfig.imageSize = resolution
+  if (resolution && model !== 'nb2') imageConfig.imageSize = resolution
 
   const body = {
     contents: [{ role: 'user', parts }],
@@ -185,7 +211,7 @@ async function callNanoBananaGoogle(
     },
   }
 
-  const url = `${GOOGLE_GENAI_BASE}/models/${modelId}:generateContent?key=${encodeURIComponent(apiKey)}`
+  const url = `${GOOGLE_GENAI_BASE}/models/${id}:generateContent?key=${encodeURIComponent(apiKey)}`
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -225,6 +251,26 @@ async function callNanoBanana(
   aspectRatio?: '1:1' | '4:3' | '3:4' | '16:9' | '9:16',
   model: 'pro' | 'nb2' = 'pro',
   resolution?: '1K' | '2K' | '4K',
+): Promise<NanoBananaResult> {
+  // 'pro' means "our premium image model", which is now Nano Banana 3.
+  if (model === 'pro' && NB3_ON && !nb3Refused) {
+    try {
+      return await callImageModel(prompt, referenceImages, aspectRatio, 'nb3', resolution)
+    } catch (e) {
+      if (!isModelUnavailable(e)) throw e
+      nb3Refused = true
+      console.warn('[nanobanana] Nano Banana 3 refused, using Pro:', e instanceof Error ? e.message.slice(0, 200) : e)
+    }
+  }
+  return callImageModel(prompt, referenceImages, aspectRatio, model, resolution)
+}
+
+async function callImageModel(
+  prompt: string,
+  referenceImages: Array<{ base64: string; mimeType: string }> | undefined,
+  aspectRatio: '1:1' | '4:3' | '3:4' | '16:9' | '9:16' | undefined,
+  model: ImageModel,
+  resolution: '1K' | '2K' | '4K' | undefined,
 ): Promise<NanoBananaResult> {
   // Hardened prompt — always appends the anti-UI guard.
   prompt = prompt + ANTI_UI_GUARD

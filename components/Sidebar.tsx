@@ -9,6 +9,8 @@ import { getSupabase } from '@/lib/auth'
 import { canAccessStudio } from '@/lib/pov-access'
 import { ImalayaMark } from '@/components/ImalayaMark'
 import { openAllTools } from '@/lib/tools'
+import { listChats, CHATS_CHANGED } from '@/lib/conversations-client'
+import type { ConversationSummary } from '@/lib/sicnorp'
 
 interface SidebarProps {
   currentPath: string
@@ -41,6 +43,17 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
   const [studioAccess, setStudioAccess] = useState(false)
   const [screenshotMode, setScreenshotMode] = useState(false)
   const [userName, setUserName] = useState('')
+  const [chats, setChats] = useState<ConversationSummary[]>([])
+
+  // Recent chats with Sicnorp. Refreshed when a chat is created, renamed or
+  // deleted, and when the page changes.
+  useEffect(() => {
+    let alive = true
+    const load = () => { listChats().then(c => { if (alive) setChats(c.slice(0, 12)) }).catch(() => {}) }
+    load()
+    window.addEventListener(CHATS_CHANGED, load)
+    return () => { alive = false; window.removeEventListener(CHATS_CHANGED, load) }
+  }, [currentPath])
 
 
   useEffect(() => {
@@ -137,6 +150,18 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
           <span style={{ flex: 1, textAlign: 'left' }}>All tools</span>
         </button>
       </nav>
+
+      {!collapsed && chats.length ? (
+        <div className="rail-section rail-recent">
+          <div className="rail-recent-h">Recent</div>
+          {chats.map(c => (
+            <Link key={c.id} href={`/chat/${c.id}`} onClick={handleNavClick}
+              className={`rail-chat${currentPath === `/chat/${c.id}` ? ' active' : ''}`} title={c.title}>
+              {c.title}
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
       <div className="rail-footer">
         <div className="rail-credits" onClick={() => router.push('/settings/billing')} role="link" tabIndex={0}

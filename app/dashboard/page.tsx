@@ -1,12 +1,10 @@
 'use client'
 
 // Home = One box. A single request box with mode tabs; "+" attaches things,
-// "/" lists every tool, and Go hands the request to the right tool:
-//   Video ad  -> /generate/ugc (?url= when it's a product link, else prefill)
-//   Photos    -> /generate/image (prefill)
-//   Copy an ad-> /generate/teardown (drop the competitor's video there)
-//   Find ideas-> /watchlist (Spy)
-//   Plan      -> /campaigns
+// "/" lists every tool. Go opens a chat with Sicnorp (/chat), the in-app
+// marketing expert, who runs the tool as cards in the conversation. The mode
+// tab tells it which tool to start with. Workspace tools picked with "/"
+// (editor, library, planner...) open their own page.
 // Below the box: what's rendering, recent ads, and Spy ads to remake.
 
 import { useEffect, useMemo, useState } from 'react'
@@ -57,7 +55,7 @@ const ICON = {
 const MODES: { id: Mode; label: string; icon: string; placeholder: string; go: string }[] = [
   { id: 'ad', label: 'Video ad', icon: ICON.phone, placeholder: 'Paste a product link, or describe the ad you want', go: 'Make it' },
   { id: 'img', label: 'Photos', icon: ICON.image, placeholder: 'Describe the shot: linen set on a beige background, morning light', go: 'Make photos' },
-  { id: 'copy', label: 'Copy an ad', icon: ICON.copy, placeholder: 'You’ll drop the competitor’s video on the next page. Add notes here if you like.', go: 'Continue' },
+  { id: 'copy', label: 'Copy an ad', icon: ICON.copy, placeholder: 'Say which ad you want to copy. You’ll drop the video in the chat.', go: 'Continue' },
   { id: 'spy', label: 'Find ideas', icon: ICON.spy, placeholder: 'See the competitor ads that keep running', go: 'Open Spy' },
   { id: 'plan', label: 'Plan', icon: ICON.plan, placeholder: 'Plan a month of posts, e.g. 3 a week for my linen set', go: 'Plan it' },
 ]
@@ -71,7 +69,6 @@ const COST: Record<Mode, string | undefined> = {
 }
 
 const DEMO = 'https://hqtlrfpzgrflbnkxxvhm.supabase.co/storage/v1/object/public/ugc-assets/demo/'
-const isUrl = (s: string) => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(s.trim()) && !/\s/.test(s.trim())
 
 function timeAgo(iso: string) {
   const secs = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
@@ -111,9 +108,6 @@ function SummitView() {
   )
 }
 
-function prefill(text: string) {
-  try { if (text.trim()) sessionStorage.setItem('chatPrefillTopic', text.trim().slice(0, 1500)) } catch { /* storage full */ }
-}
 
 export default function HomePage() {
   const router = useRouter()
@@ -163,46 +157,52 @@ export default function HomePage() {
     return tools.filter(t => !term || `${t.id} ${t.label}`.toLowerCase().includes(term)).slice(0, 6)
   }, [slashOpen, text, tools])
 
+  // Everything typed here opens a chat with Sicnorp, the marketing expert,
+  // where the tool runs as cards. Workspace tools picked with "/" (editor,
+  // library, planner...) still open their own page.
+  function chat(params: Record<string, string | null | undefined>) {
+    const q = new URLSearchParams()
+    Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v.slice(0, 1500)) })
+    if (product && !q.has('product')) q.set('product', product)
+    router.push(`/chat?${q.toString()}`)
+  }
+  const CHAT_IDS = new Set(['ugc', 'image', 'video', 'voice', 'hooks', 'social', 'teardown', 'spy', 'campaign', 'ask'])
+
   function remake(ad: WatchedAd) {
-    try {
-      if (ad.teardown?.videoPrompt) sessionStorage.setItem('chatPrefillTopic', String(ad.teardown.videoPrompt).slice(0, 1500))
-      sessionStorage.setItem('analyzerBreakdown', JSON.stringify(ad.teardown))
-    } catch { /* storage full */ }
-    router.push('/generate/ugc')
+    const hook = ad.teardown?.hook ? ` Their hook: "${ad.teardown.hook}".` : ''
+    const what = ad.teardown?.videoPrompt ? ` What happens: ${String(ad.teardown.videoPrompt).slice(0, 600)}` : ''
+    chat({ q: `Remake ${ad.competitor}'s ad for my product. It has been live ${daysLive(ad.first_seen_at)} days.${hook}${what}`, tool: 'ugc' })
   }
 
   function go() {
-    if (slashOpen) { const t = slashList[hi]; if (t) router.push(t.href); return }
-    const raw = text.trim()
-    const withProduct = product && raw && !raw.toLowerCase().includes(product.toLowerCase()) ? `${raw}\nProduct: ${product}` : raw || (product ? `An ad for ${product}` : '')
-    switch (mode) {
-      case 'ad':
-        if (raw && isUrl(raw)) { router.push(`/generate/ugc?url=${encodeURIComponent(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`)}`); return }
-        if (!raw && !product) { focusBox(); return }
-        prefill(withProduct); router.push('/generate/ugc'); return
-      case 'img': prefill(withProduct); router.push('/generate/image'); return
-      case 'copy': router.push('/generate/teardown'); return
-      case 'spy': router.push('/watchlist'); return
-      case 'plan': prefill(withProduct); router.push('/campaigns'); return
+    if (slashOpen) {
+      const t = slashList[hi]
+      if (!t) return
+      if (CHAT_IDS.has(t.id)) chat({ tool: t.id })
+      else router.push(t.href)
+      return
     }
+    const raw = text.trim()
+    if (!raw && mode === 'ad' && !product) { focusBox(); return }
+    chat({ q: raw || null, mode })
   }
 
   const suggestions: { label: string; run: () => void }[] = []
   if (spy[0]) suggestions.push({ label: `Remake ${spy[0].competitor}’s ${daysLive(spy[0].first_seen_at)}-day ad`, run: () => remake(spy[0]) })
   if (product) {
-    suggestions.push({ label: `3 hooks for ${product}`, run: () => { setMode('ad'); setText(`3 different hooks for ${product}`); focusBox() } })
-    suggestions.push({ label: `${product} on a clean background`, run: () => { setMode('img'); setText(`${product} on a clean beige background, soft morning light`); focusBox() } })
+    suggestions.push({ label: `3 hooks for ${product}`, run: () => chat({ q: `3 different hooks for ${product}`, tool: 'hooks' }) })
+    suggestions.push({ label: `${product} on a clean background`, run: () => chat({ q: `${product} on a clean beige background, soft morning light`, tool: 'image' }) })
   } else {
     suggestions.push({ label: 'I have a product link', run: () => { setMode('ad'); setText(''); focusBox() } })
     suggestions.push({ label: 'Copy a competitor’s ad', run: () => setMode('copy') })
   }
-  suggestions.push({ label: 'What’s working in my niche?', run: () => router.push('/watchlist') })
+  suggestions.push({ label: 'What’s working in my niche?', run: () => chat({ tool: 'spy' }) })
 
   const canCreators = tools.some(t => t.id === 'creators')
   const attach = [
     { label: 'Product link', sub: 'Shopify, TikTok Shop, Amazon', icon: ICON.link, run: () => { setMode('ad'); setText('https://'); focusBox() } },
-    { label: 'Product photos', sub: 'Make photos from your shots', icon: ICON.image, run: () => router.push('/generate/image') },
-    { label: 'A competitor’s video', sub: 'We break it down and remake it', icon: ICON.video, run: () => router.push('/generate/teardown') },
+    { label: 'Product photos', sub: 'Make photos from your shots', icon: ICON.image, run: () => chat({ tool: 'image' }) },
+    { label: 'A competitor’s video', sub: 'We break it down and remake it', icon: ICON.video, run: () => chat({ tool: 'teardown' }) },
     ...(canCreators ? [{ label: 'A creator', sub: 'Your saved AI faces', icon: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0', run: () => router.push('/influencers') }] : []),
     { label: 'Brand kit', sub: 'Logo, colours, voice', icon: ICON.brand, run: () => router.push('/settings/brand') },
   ]

@@ -31,14 +31,14 @@ import {
   type UGCDuration,
 } from '@/lib/tiers'
 import { getSupabase } from '@/lib/auth'
-import { canAccessOmniFlashVideo, canAccessScrollStopHook } from '@/lib/pov-access'
+import { canAccessOmniFlashVideo, canAccessScrollStopHook, canAccessMagi } from '@/lib/pov-access'
 import { SCROLL_STOP_HOOKS, isHookAllowedForFormat, type ScrollStopHook } from '@/lib/scroll-stop-hooks'
 import { showError, showSuccess } from '@/lib/notifications'
 import { readPrefill } from '@/lib/calendar-prefill'
 import { readCampaignShotPrefill } from '@/lib/campaign-shot-prefill'
 import { compressImageFile } from '@/lib/image-compress'
 import { useImageDrop } from '@/hooks/useImageDrop'
-import { ugcPackageCost, SEEDANCE_CR_PER_SECOND, SEEDANCE_MINI_CR_PER_SECOND, type UGCResolution } from '@/lib/ugc-pricing'
+import { ugcPackageCost, SEEDANCE_CR_PER_SECOND, SEEDANCE_MINI_CR_PER_SECOND, MAGI_CR_PER_SECOND, type UGCResolution } from '@/lib/ugc-pricing'
 import { CAMPAIGN_FORMATS, type CampaignFormat } from '@/lib/campaign-formats'
 import { BookOpen } from 'lucide-react'
 import { type MusicMood, MUSIC_TRACKS } from '@/lib/music-library'
@@ -213,9 +213,10 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
   // per-second credit prices. Default 1080p.
   const [resolution, setResolution] = useState<'480p' | '720p' | '1080p' | '4k'>('1080p')
   // Seedance 2.0 (default, up to 4K) vs Seedance Mini (~half price, 720p cap).
-  const [engine, setEngine] = useState<'seedance-2' | 'seedance-mini' | 'omni-flash'>('seedance-2')
+  const [engine, setEngine] = useState<'seedance-2' | 'seedance-mini' | 'omni-flash' | 'magi-2'>('seedance-2')
   // Admin gate for the Omni Flash engine — hidden from non-admin users.
   const [showOmniFlash, setShowOmniFlash] = useState(false)
+  const [showMagi, setShowMagi] = useState(false)
   const [language, setLanguage] = useState<string>(DEFAULT_LANGUAGE_CODE)
   const [musicMood, setMusicMood] = useState<MusicMood | null>(null)
   const [aspect, setAspect] = useState<UGCAspect>(() => {
@@ -325,6 +326,7 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
     supabase.auth.getSession().then((res: { data: { session: { user?: { email?: string | null } } | null } }) => {
       const email = res.data.session?.user?.email ?? null
       setShowOmniFlash(canAccessOmniFlashVideo(email))
+      setShowMagi(canAccessMagi(email))
       setIsAdminUser(canAccessScrollStopHook(email))
     })
   }, [])
@@ -1952,7 +1954,7 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
                 {[character.gender, character.age].filter(Boolean).join(' · ') || 'Pick your creator'}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--ink-mute)', marginTop: 2 }}>
-                {ASPECTS[aspect].label} · {duration}s · {engine === 'seedance-mini' ? 'Seedance Mini' : 'Seedance 2.0'}
+                {ASPECTS[aspect].label} · {duration}s · {engine === 'magi-2' ? 'MAGI-2' : engine === 'seedance-mini' ? 'Seedance Mini' : 'Seedance 2.0'}
               </div>
             </div>
             <span style={{ fontSize: 11, color: 'var(--ink-fade)' }}>›</span>
@@ -1995,13 +1997,13 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
       {showFormatPills && (() => {
         const aspects = Object.keys(ASPECTS) as UGCAspect[]
         const durations = [...DURATION_OPTIONS]
-        const resolutions: UGCResolution[] = engine === 'seedance-mini' ? ['480p', '720p'] : ['480p', '720p', '1080p', '4k']
+        const resolutions: UGCResolution[] = engine === 'magi-2' ? ['1080p'] : engine === 'seedance-mini' ? ['480p', '720p'] : ['480p', '720p', '1080p', '4k']
         function cycle<T>(list: T[], current: T): T { const i = list.indexOf(current); return list[(i + 1) % list.length] }
         const pills: { label: string; onClick: () => void }[] = [
           { label: ASPECTS[aspect].label, onClick: () => { setAspect(cycle(aspects, aspect)); setAspectTouched(true) } },
           { label: `${duration}s`, onClick: () => { setDuration(cycle(durations, duration)); setDurationTouched(true) } },
           { label: resolution, onClick: () => setResolution(cycle(resolutions, resolution)) },
-          { label: engine === 'seedance-mini' ? 'Seedance Mini' : 'Seedance 2.0', onClick: () => setEngine(engine === 'seedance-mini' ? 'seedance-2' : 'seedance-mini') },
+          { label: engine === 'magi-2' ? 'MAGI-2' : engine === 'seedance-mini' ? 'Seedance Mini' : 'Seedance 2.0', onClick: () => { const next = engine === 'seedance-2' ? 'seedance-mini' : engine === 'seedance-mini' && showMagi ? 'magi-2' : 'seedance-2'; setEngine(next); if (next === 'magi-2') setResolution('1080p'); else if (next === 'seedance-mini' && (resolution === '1080p' || resolution === '4k')) setResolution('720p') } },
           { label: (LANGUAGES.find(l => l.code === language)?.name) ?? 'English', onClick: () => { const codes = LANGUAGES.map(l => l.code); const i = codes.indexOf(language); setLanguage(codes[(i + 1) % codes.length]) } },
         ]
         return (
@@ -2149,6 +2151,7 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
               {([
                 { id: 'seedance-2' as const,    label: 'Seedance 2.0',  note: 'best quality · up to 4K' },
                 { id: 'seedance-mini' as const, label: 'Seedance Mini', note: 'low budget · ~½ price · up to 720p' },
+                ...(showMagi ? [{ id: 'magi-2' as const, label: 'MAGI-2', note: 'natural speech · 1080p · cheaper' }] : []),
                 ...(showOmniFlash ? [{ id: 'omni-flash' as const, label: 'Omni Flash · admin', note: 'temp · Vertex Veo · 5-8s · uses trial credit' }] : []),
               ]).map(e => {
                 const active = engine === e.id
@@ -2160,6 +2163,8 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
                       setEngine(e.id)
                       // Mini caps at 720p — snap higher selections down.
                       if (e.id === 'seedance-mini' && (resolution === '1080p' || resolution === '4k')) setResolution('720p')
+                      // MAGI-2 renders 1080p only.
+                      if (e.id === 'magi-2') setResolution('1080p')
                       // Omni Flash: 5-8s only + 720p/1080p only.
                       if (e.id === 'omni-flash') {
                         if (resolution === '480p' || resolution === '4k') setResolution('720p')
@@ -2191,7 +2196,9 @@ export default function UGCPackageBuilder({ onGenerate, isLoading, creditBalance
               Resolution <span style={{ fontWeight: 400, color: 'var(--ink-mute)' }}>· lower is cheaper</span>
             </div>
             <div style={{ display: 'flex', gap: 10 }}>
-              {(engine === 'seedance-mini'
+              {(engine === 'magi-2'
+                ? [{ id: '1080p' as const, label: '1080p', perSec: MAGI_CR_PER_SECOND, note: 'only option' }]
+                : engine === 'seedance-mini'
                 ? [
                     { id: '480p' as const, label: '480p', perSec: SEEDANCE_MINI_CR_PER_SECOND['480p'], note: 'draft' },
                     { id: '720p' as const, label: '720p', perSec: SEEDANCE_MINI_CR_PER_SECOND['720p'], note: 'social' },

@@ -14,6 +14,7 @@
 // anyone is watching. Webhooks would cut the latency, but this has to exist
 // regardless as the backstop for missed deliveries — so it comes first.
 
+import { getMagiStatus } from '@/lib/magi'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { getSeedanceStatus } from '@/lib/seedance'
 import { getStitchStatus } from '@/lib/shotstack'
@@ -72,6 +73,14 @@ async function pollProvider(
   if (provider === 'shotstack') {
     const r = await getStitchStatus(jobId)
     if (r.status === 'succeeded') return { status: 'completed', videoUrl: r.url }
+    if (r.status === 'failed') return { status: 'failed', error: r.error }
+    return { status: 'pending' }
+  }
+  if (provider === 'magi') {
+    // getMagiStatus copies the clip to our storage before reporting it done
+    // (Sand's own link expires after an hour).
+    const r = await getMagiStatus(jobId)
+    if (r.status === 'completed') return { status: 'completed', videoUrl: r.videoUrl }
     if (r.status === 'failed') return { status: 'failed', error: r.error }
     return { status: 'pending' }
   }

@@ -3030,3 +3030,10 @@ html[data-ui="press"] :is(input[type="checkbox"], input[type="radio"], input[typ
 .rail-collapsed .rail-section > button > span { display: none; }
 html[data-ui="press"] .rail-collapsed > div:first-child > button { border-color: var(--border) !important; color: var(--ink-3) !important; border-radius: 6px !important; }
 html[data-ui="press"] .rail-collapsed > div:first-child > button:hover { color: var(--ink) !important; background: var(--hover); }
+
+/* Sidebar: recent chats with Sicnorp */
+.rail-recent { margin-top: 14px; display: flex; flex-direction: column; gap: 1px; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.rail-recent-h { font-size: 12px; font-weight: 500; color: var(--ink-mute); padding: 6px 10px 4px; }
+.rail-chat { display: block; padding: 6px 10px; border-radius: 8px; font-size: 13px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .15s, color .15s; }
+.rail-chat:hover { background: var(--hover); color: var(--ink); }
+.rail-chat.active { background: var(--surface-2); color: var(--ink); font-weight: 500; }

@@ -1,6 +1,7 @@
 import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { CREDIT_COSTS } from '@/lib/credits'
+import { NB_PRO_IMAGE_CR, NB_PRO_IMAGE_4K_CR } from '@/lib/image-pricing'
 import sharp from 'sharp'
 
 // NB Pro 4K can take 25-40s per image; 4 images × 2 batches + upload = 200s+ on cold start.
@@ -159,9 +160,9 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     const safeRefBase64 = uploadedRefs[0]?.base64
     const safeRefMime = uploadedRefs[0]?.mimeType
 
-    // Per-image pricing: NB2 5cr · Pro 2K 10cr · Pro 4K 18cr (1.8× markup
-    // on $0.075 / $0.139 / $0.24 raw).
-    const perImage = model === 'nb2' ? CREDIT_COSTS.image : resolution === '4K' ? 18 : 10
+    // Per-image pricing (lib/image-pricing): NB2 setting 5 cr · premium
+    // (Nano Banana 3) 2K 6 cr · 4K 14 cr.
+    const perImage = model === 'nb2' ? CREDIT_COSTS.image : resolution === '4K' ? NB_PRO_IMAGE_4K_CR : NB_PRO_IMAGE_CR
     const creditCost = perImage * safeQuantity
 
     const charge = await chargeCredits(supabase, userId, creditCost)

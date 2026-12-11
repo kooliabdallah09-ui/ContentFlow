@@ -57,6 +57,16 @@ export function canAccessOmniFlashVideo(email: string | null | undefined): boole
   return ADMIN_EMAILS.has(email.toLowerCase())
 }
 
+// MAGI-2 (Sand AI) video engine. Admin-only until Sand confirms commercial
+// use and no training on our inputs in writing; then set
+// NEXT_PUBLIC_MAGI_PUBLIC=1 to open it to everyone. The server also needs
+// SANDAI_API_KEY (checked in the animate route).
+export function canAccessMagi(email: string | null | undefined): boolean {
+  if (process.env.NEXT_PUBLIC_MAGI_PUBLIC === '1') return true
+  if (!email) return false
+  return ADMIN_EMAILS.has(email.toLowerCase())
+}
+
 // Vox Studio: admin-only narrated explainer video pipeline (v1 alpha).
 // Scene-by-scene editorial video with voiceover, no talking head.
 export function canAccessVoxStudio(email: string | null | undefined): boolean {

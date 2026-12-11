@@ -55,7 +55,7 @@ export function TopBar({ currentPath, onMenuToggle, isDark, onToggleTheme }: Top
   const [paletteOpen, setPaletteOpen] = useState(false)
   // Routes missing from TITLES fall back to the shared page registry
   // (the mobile header's), not to a wrong "Dashboard".
-  const title = TITLES[currentPath] || resolveMobileTitle(currentPath) || 'Dashboard'
+  const title = TITLES[currentPath] || (currentPath === '/chat' || currentPath.startsWith('/chat/') ? 'Chat' : '') || resolveMobileTitle(currentPath) || 'Dashboard'
   const { balance: creditBalance } = useCredits()
   const displayBalance = creditBalance ?? 0
 

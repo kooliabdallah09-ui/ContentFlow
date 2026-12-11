@@ -13,10 +13,13 @@
 //   720p portrait 9:16 → 720×1280 px (216,000 tokens/10s → $0.0756/s)
 
 export type UGCResolution = '480p' | '720p' | '1080p' | '4k'
-export type UGCEngine = 'seedance-2' | 'seedance-2-5' | 'seedance-mini' | 'omni-flash'
+export type UGCEngine = 'seedance-2' | 'seedance-2-5' | 'seedance-mini' | 'omni-flash' | 'magi-2'
 
 const MARKUP    = 1.4
-const NB_PRO    = 0.134  // one Nano Banana Pro frame at 1K/2K (Google list price, checked 2026-11-27)
+// One starting frame. Frames now come from Nano Banana 3 at 2K: $0.0504
+// (Gemini API model page, checked 2026-12-11; Pro was $0.134). The name is
+// kept so older notes still match.
+const NB_PRO    = 0.0504
 const CLAUDE    = 0.010  // script + prompt calls
 const CR_VALUE  = 0.025  // 1 credit = $0.025 USD
 
@@ -32,8 +35,8 @@ export const DRAFT_FRAME_COUNT = 1
 // thin-margin entry price: about 10% over cost instead of the usual 40% on video.
 const MARKUP_DRAFT = 1.1
 
-// Nano Banana Pro bills 1K and 2K identically; 4K is $0.24.
-const NB_PRO_4K_MULT = 0.24 / NB_PRO
+// Nano Banana 3 at 4K is $0.113.
+const NB_PRO_4K_MULT = 0.113 / NB_PRO
 
 // Raw Seedance 2.0 cost per second at portrait 9:16 (actual BytePlus rates)
 const SEEDANCE_RAW_PER_S: Record<UGCResolution, number> = {
@@ -66,6 +69,9 @@ const OMNI_FLASH_RAW_PER_S: Record<'720p' | '1080p', number> = {
   '1080p': 0.12,
 }
 
+// Sand AI MAGI-2: $0.08/s, 1080p only (platform.sand.ai/docs/model-pricing, checked 2026-12-11).
+const MAGI_RAW_PER_S = 0.08
+
 // Derived cr/s table (for display in the resolution picker)
 export const SEEDANCE_CR_PER_SECOND: Record<UGCResolution, number> = {
   '480p':  Math.ceil(SEEDANCE_RAW_PER_S['480p']  * MARKUP / CR_VALUE),  // ~4 cr/s
@@ -84,6 +90,25 @@ export const SEEDANCE_2_5_CR_PER_SECOND: Record<'480p' | '720p' | '1080p', numbe
   '480p':  Math.ceil(SEEDANCE_2_5_RAW_PER_S['480p']  * MARKUP / CR_VALUE),  // ~6 cr/s
   '720p':  Math.ceil(SEEDANCE_2_5_RAW_PER_S['720p']  * MARKUP / CR_VALUE),  // ~13 cr/s
   '1080p': Math.ceil(SEEDANCE_2_5_RAW_PER_S['1080p'] * MARKUP / CR_VALUE),  // ~32 cr/s
+}
+
+export const MAGI_CR_PER_SECOND = Math.ceil(MAGI_RAW_PER_S * MARKUP / CR_VALUE)  // ~5 cr/s at 1080p
+
+// MAGI-2 ads sell at fixed prices per length, set in the pricing calculator
+// ("Cheap setup", 2026-12-11): cost $0.08/s + 2 frames at $0.05 + script and
+// voice $0.02, so a 10 s ad costs us about $0.92 and sells for 44 cr ($1.10).
+// Lengths in between are priced on the line between the nearest two.
+export const MAGI_PRICE_BY_SECONDS: ReadonlyArray<readonly [number, number]> = [
+  [5, 25], [10, 44], [15, 64], [20, 83], [25, 100], [30, 120],
+]
+export function magiAdCost(durationSeconds: number): number {
+  const t = MAGI_PRICE_BY_SECONDS
+  const d = Math.max(t[0][0], Math.min(t[t.length - 1][0], durationSeconds))
+  for (let i = 0; i < t.length - 1; i++) {
+    const [s0, c0] = t[i], [s1, c1] = t[i + 1]
+    if (d <= s1) return Math.ceil(c0 + (c1 - c0) * (d - s0) / (s1 - s0))
+  }
+  return t[t.length - 1][1]
 }
 
 // The draft tier: any Seedance Mini render (720p by default, 480p allowed).
@@ -107,6 +132,9 @@ export function ugcPackageCost(
   // shot and already sums this per shot, so it passes 1.
   frameCount: number = heroFrameCount(engine),
 ): number {
+  // MAGI-2: fixed price list (frames included). frameCount only differs for
+  // multishot, which MAGI-2 doesn't run.
+  if (engine === 'magi-2') return magiAdCost(durationSeconds)
   let rawPerS: number
   // What the video actually renders at, after per-engine caps. Frame cost keys
   // off this rather than the requested resolution so a 4K request on an engine

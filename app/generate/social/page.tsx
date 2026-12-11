@@ -1225,7 +1225,7 @@ export default function SocialPage() {
               </label>
               <div style={{ display: 'flex', gap: 8 }}>
                 {([
-                  ['pro', 'Nano Banana Pro', `best quality · ${CAROUSEL_SLIDE_CR} cr/slide`],
+                  ['pro', 'Nano Banana 3', `best quality · ${CAROUSEL_SLIDE_CR} cr/slide`],
                   ['nb2', 'Nano Banana 2', `cheaper · ${CAROUSEL_SLIDE_NB2_CR} cr/slide · not as accurate, can make mistakes`],
                 ] as const).map(([id, label, note]) => {
                   const active = carModel === id

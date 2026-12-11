@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Send, Loader2, Package, User2, Sparkles, X, Upload, ZoomIn, Images, Clapperboard, MapPin } from 'lucide-react'
 import { getSupabase } from '@/lib/auth'
+import { canAccessMagi } from '@/lib/pov-access'
 import { showError, showSuccess } from '@/lib/notifications'
 import { ugcPackageCost, heroFrameCount, isDraft } from '@/lib/ugc-pricing'
 import { UGC_FORMAT_GROUPS, getUgcFormat, isMotionBrollFormat, type CampaignFormat } from '@/lib/campaign-formats'
@@ -53,7 +54,7 @@ export interface BuilderState {
   aspect: 'portrait' | 'square' | 'landscape' | 'tall45'
   duration: 5 | 10 | 15 | 20 | 30
   resolution: '480p' | '720p' | '1080p' | '4k'
-  engine: 'seedance-2' | 'seedance-2-5' | 'seedance-mini'
+  engine: 'seedance-2' | 'seedance-2-5' | 'seedance-mini' | 'magi-2'
   direction: string
   language: string
   musicMood?: string
@@ -123,7 +124,25 @@ interface UGCBuilderV2Props {
   creditBalance: number
 }
 
+// Whether this account may pick MAGI-2 (admin-only until it's opened up).
+function useMagiAccess(): boolean {
+  const [ok, setOk] = useState(false)
+  useEffect(() => {
+    const supabase = getSupabase()
+    if (!supabase) return
+    supabase.auth.getSession().then((res: { data: { session: { user?: { email?: string | null } } | null } }) => {
+      setOk(canAccessMagi(res.data.session?.user?.email ?? null))
+    })
+  }, [])
+  return ok
+}
+
+const ENGINE_SHORT: Record<BuilderState['engine'], string> = {
+  'seedance-2': 'Seedance 2.0', 'seedance-2-5': '2.5 · Premium', 'seedance-mini': 'Mini', 'magi-2': 'MAGI-2',
+}
+
 export function UGCBuilderV2({ onGenerate, isLoading, creditBalance }: UGCBuilderV2Props) {
+  const magiOk = useMagiAccess()
   // Restore synchronously in the initialiser so a returning user never sees an
   // empty chat flash before the saved one paints.
   const restored = typeof window !== 'undefined' ? loadUgcSession() : null
@@ -1086,7 +1105,8 @@ export function UGCBuilderV2({ onGenerate, isLoading, creditBalance }: UGCBuilde
           <Chip
             value={state.resolution.toUpperCase()}
             onClick={() => setState(s => {
-              const opts = s.engine === 'seedance-mini' ? ['480p', '720p']
+              const opts = s.engine === 'magi-2' ? ['1080p']
+                : s.engine === 'seedance-mini' ? ['480p', '720p']
                 : s.engine === 'seedance-2-5' ? ['720p', '1080p']
                 : ['720p', '1080p', '4k']
               // If current resolution isn't in the legal set (e.g. 4k on 2.5),
@@ -1100,14 +1120,17 @@ export function UGCBuilderV2({ onGenerate, isLoading, creditBalance }: UGCBuilde
             onClick={() => setState(s => ({ ...s, aspect: cycle(['portrait', 'square', 'landscape'], s.aspect) as BuilderState['aspect'] }))}
           />
           <Chip
-            value={state.engine === 'seedance-mini' ? 'Mini' : state.engine === 'seedance-2-5' ? '2.5 · Premium' : 'Seedance 2.0'}
+            value={ENGINE_SHORT[state.engine]}
             onClick={() => setState(s => {
-              // Cycle: 2.0 → 2.5 → Mini → 2.0
-              const order: BuilderState['engine'][] = ['seedance-2', 'seedance-2-5', 'seedance-mini']
+              // Cycle: 2.0 → 2.5 → Mini (→ MAGI-2 when allowed) → 2.0
+              const order: BuilderState['engine'][] = magiOk
+                ? ['seedance-2', 'seedance-2-5', 'seedance-mini', 'magi-2']
+                : ['seedance-2', 'seedance-2-5', 'seedance-mini']
               const nextEngine = order[(order.indexOf(s.engine) + 1) % order.length]
               // Engine-specific resolution caps: mini→720p, 2.5→1080p.
               const nextRes: BuilderState['resolution'] =
-                nextEngine === 'seedance-mini' && (s.resolution === '1080p' || s.resolution === '4k') ? '720p'
+                nextEngine === 'magi-2' ? '1080p'
+                : nextEngine === 'seedance-mini' && (s.resolution === '1080p' || s.resolution === '4k') ? '720p'
                 : nextEngine === 'seedance-2-5' && s.resolution === '4k' ? '1080p'
                 : s.resolution
               return { ...s, engine: nextEngine, resolution: nextRes }
@@ -1826,6 +1849,7 @@ function AttachChip({ icon, label, active, onClick }: { icon: React.ReactNode; l
 }
 
 function SettingsSheet({ state, onChange, onClose }: { state: BuilderState; onChange: (p: Partial<BuilderState>) => void; onClose: () => void }) {
+  const magiOk = useMagiAccess()
   return (
     <div style={{
       padding: '12px 14px',
@@ -1854,7 +1878,9 @@ function SettingsSheet({ state, onChange, onClose }: { state: BuilderState; onCh
       <SettingRow label="Quality">
         <SelectChips
           options={
-            state.engine === 'seedance-mini'
+            state.engine === 'magi-2'
+              ? [{ v: '1080p' as const, l: '1080p' }]
+            : state.engine === 'seedance-mini'
               ? [{ v: '480p' as const, l: '480p' }, { v: '720p' as const, l: '720p' }]
             : state.engine === 'seedance-2-5'
               ? [{ v: '720p' as const, l: '720p' }, { v: '1080p' as const, l: '1080p' }]
@@ -1882,11 +1908,13 @@ function SettingsSheet({ state, onChange, onClose }: { state: BuilderState; onCh
             { v: 'seedance-2' as const,    l: 'Seedance 2.0'  },
             { v: 'seedance-2-5' as const,  l: '2.5 Premium'   },
             { v: 'seedance-mini' as const, l: 'Mini (fast)'   },
+            ...(magiOk ? [{ v: 'magi-2' as const, l: 'MAGI-2' }] : []),
           ]}
           value={state.engine}
           onChange={v => {
             const nextRes: BuilderState['resolution'] =
-              v === 'seedance-mini' && (state.resolution === '1080p' || state.resolution === '4k') ? '720p'
+              v === 'magi-2' ? '1080p'
+              : v === 'seedance-mini' && (state.resolution === '1080p' || state.resolution === '4k') ? '720p'
               : v === 'seedance-2-5' && state.resolution === '4k' ? '1080p'
               : state.resolution
             onChange({ engine: v, resolution: nextRes })

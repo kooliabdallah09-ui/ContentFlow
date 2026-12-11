@@ -59,7 +59,9 @@ export default function AppAssistant() {
     pathname === '/' && false ||  // adjust if home should hide too
     pathname?.startsWith('/onboarding') ||
     pathname === '/presentation' ||
-    pathname?.startsWith('/ask')
+    pathname?.startsWith('/ask') ||
+    // The chat page is Sicnorp itself; a second assistant bubble would compete.
+    pathname?.startsWith('/chat')
   if (hidden) return null
 
   async function send(text: string) {

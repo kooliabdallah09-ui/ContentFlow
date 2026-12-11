@@ -1,10 +1,12 @@
+import { createHash } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import sharp from 'sharp'
 import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { submitSeedanceJob } from '@/lib/seedance'
+import { submitMagiJob, isMagiEnabled } from '@/lib/magi'
 import { submitOmniFlashJob } from '@/lib/vertex-video'
-import { canAccessOmniFlashVideo } from '@/lib/pov-access'
+import { canAccessOmniFlashVideo, canAccessMagi } from '@/lib/pov-access'
 import { refineProductInFrame, renderCutawayFrame } from '@/lib/nanobanana'
 import { planCutaways, cutawayFramePrompt, cutawayMotionPrompt, inferProductCategory, type CutawaySlot } from '@/lib/multi-shot'
 import { gridifyWithValidation, GRID_RETRIES, gridify, isSensitivityFlag, attachProductReference } from '@/lib/gridify'
@@ -77,8 +79,15 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     // while BytePlus direct is being provisioned. Non-admins silently fall
     // back to Seedance if they somehow send engine: 'omni-flash'.
     const canUseOmniFlash = canAccessOmniFlashVideo(userData.user?.email)
-    const engine: 'seedance-2' | 'seedance-2-5' | 'seedance-mini' | 'omni-flash' =
-      engineRaw === 'omni-flash' && canUseOmniFlash ? 'omni-flash'
+    // MAGI-2 (Sand AI): needs the server key, and the access rule in
+    // lib/pov-access (admin-only until it's opened to everyone).
+    const canUseMagi = isMagiEnabled() && canAccessMagi(userData.user?.email)
+    if (engineRaw === 'magi-2' && !canUseMagi) {
+      return NextResponse.json({ error: 'MAGI-2 is not available yet.' }, { status: 403 })
+    }
+    const engine: 'seedance-2' | 'seedance-2-5' | 'seedance-mini' | 'omni-flash' | 'magi-2' =
+      engineRaw === 'magi-2' ? 'magi-2'
+      : engineRaw === 'omni-flash' && canUseOmniFlash ? 'omni-flash'
       : engineRaw === 'seedance-mini' ? 'seedance-mini'
       : engineRaw === 'seedance-2-5' ? 'seedance-2-5'
       : 'seedance-2'
@@ -89,6 +98,8 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     // 2.5 caps at 1080p — 4K requests downgrade so we don't submit an
     // unsupported resolution to BytePlus.
     if (engine === 'seedance-2-5' && resolution === '4k') resolution = '1080p'
+    // MAGI-2 only renders 1080p.
+    if (engine === 'magi-2') resolution = '1080p'
 
     if (!selectedFrameUrl || typeof selectedFrameUrl !== 'string' || !selectedFrameUrl.startsWith('http')) {
       return NextResponse.json({ error: 'Missing selectedFrameUrl' }, { status: 400 })
@@ -340,7 +351,21 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     // and doesn't share Seedance's E006 / reference-images edge cases.
     let primary: { predictionId: string } | undefined
     let sensitivityRetries: Array<{ attempt: number; error: string }> = []
-    if (engine === 'omni-flash') {
+    if (engine === 'magi-2') {
+      // No sensitivity ladder: Sand's create call isn't idempotent, so a
+      // failure is surfaced (and refunded below) rather than resubmitted.
+      const ratio = aspect.nanoBananaRatio
+      primary = await submitMagiJob({
+        prompt: seedancePrompt,
+        durationSeconds: Math.min(30, Math.max(4, Number(duration) || 10)),
+        aspectRatio: ratio === '9:16' || ratio === '16:9' || ratio === '1:1' || ratio === '3:4' ? ratio : '9:16',
+        // The clean frame, not the grid: the grid is a Seedance-only face-scan
+        // workaround, and MAGI uses this image as the literal first frame.
+        startImageUrl: animateStartUrl,
+        enableAudio: !elevenLabsAudioUrl,
+        safetyId: createHash('sha256').update(String(userId)).digest('hex').slice(0, 32),
+      })
+    } else if (engine === 'omni-flash') {
       // Fetch the first frame as base64 since Vertex doesn't fetch by URL.
       let startImageBase64: string | undefined
       let startImageMimeType: string | undefined
@@ -384,7 +409,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         }
       }
     }
-    if (!primary) throw new Error(`${engine === 'omni-flash' ? 'Omni Flash' : 'Seedance'} submission failed`)
+    if (!primary) throw new Error(`${engine === 'omni-flash' ? 'Omni Flash' : engine === 'magi-2' ? 'MAGI-2' : 'Seedance'} submission failed`)
     // Legacy multi-clip chaining removed — Seedance covers the full duration in one clip.
     const secondary: { predictionId: string } | undefined = undefined
     void secondary
@@ -413,7 +438,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       video: {
         videoId: primary.predictionId,
         status: 'processing',
-        provider: 'seedance-2',
+        provider: engine === 'magi-2' ? 'magi' : 'seedance-2',
         duration,
         estimatedDuration: duration,
       },
@@ -441,14 +466,14 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       },
     }
 
-    await supabase.from('ugc_content').insert({
+    const { data: contentRow } = await supabase.from('ugc_content').insert({
       user_id: userId,
       content_type: 'video',
       // The provider's real task id — this is what makes the render resumable
       // after the browser goes away. It used to be `ugc-<timestamp>`, which
       // recorded that a render started but not how to find it again.
       external_id: primary.predictionId ?? `ugc-${Date.now()}`,
-      provider: 'seedance',
+      provider: engine === 'magi-2' ? 'magi' : 'seedance',
       provider_job_id: primary.predictionId ?? null,
       poll_after: new Date(Date.now() + 30_000).toISOString(),
       storage_url: JSON.stringify(components),
@@ -475,7 +500,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       },
       credit_cost: totalCost,
       status: 'generating',
-    })
+    }).select('id').maybeSingle()
 
     credit.charge?.commit()
     const newBalance = credit.charge?.newBalance ?? 0
@@ -490,6 +515,8 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      // Library row id, so a chat can follow this render to the finished video.
+      contentId: contentRow?.id ?? null,
       ugcType,
       components,
       script,

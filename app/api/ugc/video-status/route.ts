@@ -1,3 +1,4 @@
+import { getMagiStatus } from '@/lib/magi'
 import { getVideoStatus } from '@/lib/heygen'
 import { getSeedanceStatus } from '@/lib/seedance'
 import { getOmniFlashStatus, isOmniFlashId } from '@/lib/vertex-video'
@@ -38,7 +39,7 @@ async function rehostOmniFlashVideo(operationId: string, videoBase64?: string, v
 
 export async function GET(request: NextRequest) {
   const videoId = request.nextUrl.searchParams.get('videoId')
-  const provider = request.nextUrl.searchParams.get('provider') // 'heygen' | 'seedance' | 'omni-flash'
+  const provider = request.nextUrl.searchParams.get('provider') // 'heygen' | 'seedance' | 'omni-flash' | 'magi'
 
   if (!videoId) {
     return NextResponse.json({ error: 'Missing videoId' }, { status: 400 })
@@ -55,6 +56,8 @@ export async function GET(request: NextRequest) {
       } else {
         result.video = status
       }
+    } else if (provider === 'magi') {
+      result.video = await getMagiStatus(videoId)
     } else if (provider === 'seedance' || provider === 'seedance-2') {
       // Seedance runs on BytePlus — no rehost needed, output URL is already public.
       const status = await getSeedanceStatus(videoId)

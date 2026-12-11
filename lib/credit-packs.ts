@@ -2,9 +2,9 @@
 // `key` matches the Dodo product env vars (DODO_PACK_<n> / DODO_TEST_PACK_<n>), so don't rename keys.
 export const CREDIT_PACKS = [
   { key: 'pack_250',  credits: 350,  priceUSD: 8 },
-  { key: 'pack_500',  credits: 700,  priceUSD: 15 },
+  { key: 'pack_500',  credits: 700,  priceUSD: 16 },
   { key: 'pack_1500', credits: 2000, priceUSD: 45 },
-  { key: 'pack_5000', credits: 6000, priceUSD: 130 },
+  { key: 'pack_5000', credits: 6000, priceUSD: 145 },
 ] as const
 
 export type PackKey = (typeof CREDIT_PACKS)[number]['key']

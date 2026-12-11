@@ -1,5 +1,6 @@
 'use client'
 
+import { NB_PRO_IMAGE_CR, NB_PRO_IMAGE_4K_CR } from '@/lib/image-pricing'
 import { useEffect, useState } from 'react'
 import { DriveConnectBanner } from '@/components/DriveConnectBanner'
 import { getSupabase } from '@/lib/auth'
@@ -38,10 +39,10 @@ const RATIOS = [
 
 const COUNTS = [1, 2, 3, 4]
 
-// NB2 \$0.075 raw → 5cr · Pro 2K \$0.139 → 10cr · Pro 4K \$0.24 → 18cr (1.8×).
+// Same numbers the server charges (lib/image-pricing).
 function perImageCr(model: 'pro' | 'nb2', resolution: '2K' | '4K'): number {
   if (model === 'nb2') return 5
-  return resolution === '4K' ? 18 : 10
+  return resolution === '4K' ? NB_PRO_IMAGE_4K_CR : NB_PRO_IMAGE_CR
 }
 
 export default function ImageGeneratorPage() {
@@ -395,7 +396,7 @@ export default function ImageGeneratorPage() {
                   fontSize: 12.5, fontWeight: 600,
                   cursor: loading ? 'not-allowed' : 'pointer', transition: 'all 0.15s',
                 }}>
-                {r}{r === '4K' ? ' · 18 cr' : ''}
+                {r}{r === '4K' ? ` · ${NB_PRO_IMAGE_4K_CR} cr` : ''}
               </button>
             )
           })}
