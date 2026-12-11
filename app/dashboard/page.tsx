@@ -99,13 +99,14 @@ function Thumb({ src: raw, poster }: { src?: string | null; poster?: string | nu
 
 const focusBox = () => { if (typeof document !== 'undefined') (document.getElementById('ob-q') as HTMLTextAreaElement | null)?.focus() }
 
-// The view from the peaks: sunset light on snowy summits above a green valley.
-// It fades into the page at the bottom and is darkened in dark mode.
+// The view from the peaks: pink dawn light on snowy summits above blue ridges.
+// The sky is extended upward so it fills the whole hero. It fades into the
+// page at the bottom and is darkened in dark mode.
 function SummitView() {
   return (
     <div className="ob-scene" aria-hidden>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/images/summit.jpg" alt="" fetchPriority="high" />
+      <img src="/images/summit-dawn-tall.jpg" alt="" fetchPriority="high" />
     </div>
   )
 }
@@ -367,9 +368,11 @@ export default function HomePage() {
         .ob-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; margin: 0 -40px; padding: calc(9vh + 42px) 40px 260px; min-height: 820px; }
         .ob-hero > :not(.ob-scene) { position: relative; z-index: 1; }
         .ob-hero > .ob-strip { position: absolute; }
-        .ob-scene { position: absolute; inset: 0; top: 210px; z-index: 0; pointer-events: none; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 70%, transparent); mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 70%, transparent); }
-        .ob-scene img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
-        html[data-theme="dark"] .ob-scene::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 45%, transparent); }
+        .ob-scene { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; container-type: inline-size; -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent); mask-image: linear-gradient(to bottom, #000 86%, transparent); }
+        /* The summit sits 50% of the image width down, so this keeps it at 540px on any screen width. */
+        .ob-scene img { position: absolute; left: 50%; transform: translateX(-50%); width: max(100%, 1200px); max-width: none; height: auto; top: min(-60px, calc(540px - 50cqw)); display: block; }
+        .ob-scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 72%, transparent) 0%, color-mix(in srgb, var(--bg) 40%, transparent) 24%, transparent 42%); }
+        html[data-theme="dark"] .ob-scene::after { background: color-mix(in srgb, var(--bg) 45%, transparent); }
         .ob-hero h1 { margin: 0; font-size: 34px; line-height: 1.15; font-weight: 600; letter-spacing: -0.035em; text-align: center; }
         .ob-hero > p { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); text-align: center; }
         .ob-modes-wrap { max-width: 100%; margin-top: 26px; }
@@ -452,8 +455,7 @@ export default function HomePage() {
         @media (max-width: 720px) {
           .ob { padding: 0 16px 120px !important; }
           .ob .ob-hero { margin: 0 -16px; padding: calc(4vh + 40px) 16px 250px !important; min-height: 0; }
-          .ob-scene { top: 320px; }
-          .ob-scene img { object-position: 50% 0; }
+          .ob-scene img { position: static; transform: none; width: 100%; height: 100%; object-fit: cover; object-position: 68% 50%; }
           .ob-strip { left: 16px; right: 16px; }
           .ob-hero h1 { font-size: 26px; }
           .ob-hero > p { font-size: 14px; }
