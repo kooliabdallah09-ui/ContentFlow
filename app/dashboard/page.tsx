@@ -99,21 +99,13 @@ function Thumb({ src: raw, poster }: { src?: string | null; poster?: string | nu
 
 const focusBox = () => { if (typeof document !== 'undefined') (document.getElementById('ob-q') as HTMLTextAreaElement | null)?.focus() }
 
-// The view from a summit, a real photo (Pexels, free to use). It fades into
-// the page at the bottom and is darkened in dark mode.
-const SUMMIT_PHOTO = 'https://images.pexels.com/photos/27786376/pexels-photo-27786376.jpeg?auto=compress&cs=tinysrgb'
-
+// The view from the peaks: sunset light on snowy summits above a green valley.
+// It fades into the page at the bottom and is darkened in dark mode.
 function SummitView() {
   return (
     <div className="ob-scene" aria-hidden>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={`${SUMMIT_PHOTO}&w=1920`}
-        srcSet={[960, 1440, 1920, 2560].map(w => `${SUMMIT_PHOTO}&w=${w} ${w}w`).join(', ')}
-        sizes="100vw"
-        alt=""
-        fetchPriority="high"
-      />
+      <img src="/images/summit.jpg" alt="" fetchPriority="high" />
     </div>
   )
 }
@@ -372,13 +364,12 @@ export default function HomePage() {
         .ob-live { width: 7px; height: 7px; border-radius: 50%; background: var(--good); animation: ob-pulse 1.6s infinite; }
         @keyframes ob-pulse { 50% { opacity: .35; } }
 
-        .ob-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; margin: 0 -40px; padding: calc(9vh + 42px) 40px 200px; min-height: 700px; }
+        .ob-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; margin: 0 -40px; padding: calc(9vh + 42px) 40px 260px; min-height: 820px; }
         .ob-hero > :not(.ob-scene) { position: relative; z-index: 1; }
         .ob-hero > .ob-strip { position: absolute; }
-        .ob-scene { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent); mask-image: linear-gradient(to bottom, #000 62%, transparent); }
-        .ob-scene img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; display: block; }
-        .ob-scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 78%, transparent) 0%, color-mix(in srgb, var(--bg) 45%, transparent) 26%, transparent 46%); }
-        html[data-theme="dark"] .ob-scene::after { background: color-mix(in srgb, var(--bg) 55%, transparent); }
+        .ob-scene { position: absolute; inset: 0; top: 210px; z-index: 0; pointer-events: none; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 70%, transparent); mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 70%, transparent); }
+        .ob-scene img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
+        html[data-theme="dark"] .ob-scene::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 45%, transparent); }
         .ob-hero h1 { margin: 0; font-size: 34px; line-height: 1.15; font-weight: 600; letter-spacing: -0.035em; text-align: center; }
         .ob-hero > p { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); text-align: center; }
         .ob-modes-wrap { max-width: 100%; margin-top: 26px; }
@@ -460,8 +451,9 @@ export default function HomePage() {
         @media (max-width: 1000px) { .ob-vids { grid-template-columns: repeat(4, minmax(0, 1fr)); } .ob-vids .ob-vid:nth-child(5) { display: none; } }
         @media (max-width: 720px) {
           .ob { padding: 0 16px 120px !important; }
-          .ob-hero { margin: 0 -16px; padding: calc(4vh + 40px) 16px 150px; min-height: 0; }
-          .ob-scene img { object-position: 30% 60%; }
+          .ob .ob-hero { margin: 0 -16px; padding: calc(4vh + 40px) 16px 250px !important; min-height: 0; }
+          .ob-scene { top: 320px; }
+          .ob-scene img { object-position: 50% 0; }
           .ob-strip { left: 16px; right: 16px; }
           .ob-hero h1 { font-size: 26px; }
           .ob-hero > p { font-size: 14px; }
