@@ -1156,7 +1156,7 @@ export default function StudioPage() {
 
           {brandName && (
             <span className="studio-brand-chip" style={{ fontSize: 11, fontWeight: 500, color: 'var(--ink-dim)', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, padding: '2px 10px' }}>
-              ✦ {brandName}
+              {brandName}
             </span>
           )}
 
@@ -1434,7 +1434,7 @@ export default function StudioPage() {
                       style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', background: slashFocused === i ? 'var(--bg)' : 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
                     >
                       <span style={{ width: 28, height: 28, borderRadius: 5, background: slashFocused === i ? 'var(--ink)' : 'var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 13, transition: 'background 0.1s' }}>
-                        {cmd.id === 'color' ? <span style={{ fontSize: 14 }}>🎨</span> : null}
+                        
                       </span>
                       <div style={{ flex: 1 }}>
                         <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: 'var(--ink)' }}>{cmd.label}</p>
