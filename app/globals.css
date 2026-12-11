@@ -3025,3 +3025,8 @@ html[data-ui="press"] :is(main, .content) h1:not(.ob-hero h1) {
 html[data-ui="press"] :is(input[type="checkbox"], input[type="radio"], input[type="range"], progress) { accent-color: var(--ink); }
 /* Phone: the top bar already names the page, so drop the repeated heading. */
 @media (max-width: 720px) { .sh-top h1, .an-title { display: none; } }
+
+/* Collapsed sidebar: hide button labels too (All tools), and a light expand button. */
+.rail-collapsed .rail-section > button > span { display: none; }
+html[data-ui="press"] .rail-collapsed > div:first-child > button { border-color: var(--border) !important; color: var(--ink-3) !important; border-radius: 6px !important; }
+html[data-ui="press"] .rail-collapsed > div:first-child > button:hover { color: var(--ink) !important; background: var(--hover); }

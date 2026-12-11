@@ -99,6 +99,25 @@ function Thumb({ src: raw, poster }: { src?: string | null; poster?: string | nu
 
 const focusBox = () => { if (typeof document !== 'undefined') (document.getElementById('ob-q') as HTMLTextAreaElement | null)?.focus() }
 
+// The view from a summit, a real photo (Pexels, free to use). It fades into
+// the page at the bottom and is darkened in dark mode.
+const SUMMIT_PHOTO = 'https://images.pexels.com/photos/27786376/pexels-photo-27786376.jpeg?auto=compress&cs=tinysrgb'
+
+function SummitView() {
+  return (
+    <div className="ob-scene" aria-hidden>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={`${SUMMIT_PHOTO}&w=1920`}
+        srcSet={[960, 1440, 1920, 2560].map(w => `${SUMMIT_PHOTO}&w=${w} ${w}w`).join(', ')}
+        sizes="100vw"
+        alt=""
+        fetchPriority="high"
+      />
+    </div>
+  )
+}
+
 function prefill(text: string) {
   try { if (text.trim()) sessionStorage.setItem('chatPrefillTopic', text.trim().slice(0, 1500)) } catch { /* storage full */ }
 }
@@ -200,14 +219,15 @@ export default function HomePage() {
 
   return (
     <main className="content ob">
-      {(rendering.length > 0 || spy[0]) && (
-        <div className="ob-strip">
-          {rendering.length > 0 && <Link href="/library" className="ob-pill"><span className="ob-live" /><b>{rendering.length} rendering</b></Link>}
-          {spy[0] && <Link href="/watchlist" className="ob-pill">Spy: <b>{spy[0].competitor} ad at {daysLive(spy[0].first_seen_at)} days</b></Link>}
-        </div>
-      )}
-
       <section className="ob-hero">
+        <SummitView />
+        {(rendering.length > 0 || spy[0]) && (
+          <div className="ob-strip">
+            {rendering.length > 0 && <Link href="/library" className="ob-pill"><span className="ob-live" /><b>{rendering.length} rendering</b></Link>}
+            {spy[0] && <Link href="/watchlist" className="ob-pill">Spy: <b>{spy[0].competitor} ad at {daysLive(spy[0].first_seen_at)} days</b></Link>}
+          </div>
+        )}
+
         <h1>What do you want to make?</h1>
         <p>Paste a product link or describe it. Imalaya picks the right tool.</p>
 
@@ -343,15 +363,22 @@ export default function HomePage() {
       </div>
 
       <style>{`
-        .ob { max-width: 1120px; margin: 0 auto; width: 100%; }
-        .ob-strip { display: flex; gap: 8px; flex-wrap: wrap; }
+        .ob { max-width: none !important; margin: 0; width: 100%; padding-top: 0 !important; overflow-x: clip; }
+        .ob-feed { max-width: 1120px; margin-left: auto; margin-right: auto; }
+        .ob-strip { position: absolute; top: 16px; left: 40px; right: 40px; z-index: 1; display: flex; gap: 8px; flex-wrap: wrap; }
         .ob-pill { height: 30px; padding: 0 11px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
         .ob-pill b { color: var(--ink); font-weight: 500; }
         .ob-pill:hover { border-color: var(--border-strong); }
         .ob-live { width: 7px; height: 7px; border-radius: 50%; background: var(--good); animation: ob-pulse 1.6s infinite; }
         @keyframes ob-pulse { 50% { opacity: .35; } }
 
-        .ob-hero { display: flex; flex-direction: column; align-items: center; padding-top: 9vh; }
+        .ob-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; margin: 0 -40px; padding: calc(9vh + 42px) 40px 200px; min-height: 700px; }
+        .ob-hero > :not(.ob-scene) { position: relative; z-index: 1; }
+        .ob-hero > .ob-strip { position: absolute; }
+        .ob-scene { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent); mask-image: linear-gradient(to bottom, #000 62%, transparent); }
+        .ob-scene img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; display: block; }
+        .ob-scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 78%, transparent) 0%, color-mix(in srgb, var(--bg) 45%, transparent) 26%, transparent 46%); }
+        html[data-theme="dark"] .ob-scene::after { background: color-mix(in srgb, var(--bg) 55%, transparent); }
         .ob-hero h1 { margin: 0; font-size: 34px; line-height: 1.15; font-weight: 600; letter-spacing: -0.035em; text-align: center; }
         .ob-hero > p { margin: 8px 0 0; font-size: 15px; color: var(--ink-3); text-align: center; }
         .ob-modes-wrap { max-width: 100%; margin-top: 26px; }
@@ -393,12 +420,12 @@ export default function HomePage() {
         .ob-hints { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 14px; max-width: 760px; }
         .ob-hints button { height: 32px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); font: inherit; font-size: 13px; color: var(--ink-3); cursor: pointer; white-space: nowrap; }
         .ob-hints button:hover { color: var(--ink); border-color: var(--border-strong); }
-        .ob-under { display: flex; gap: 16px; margin-top: 14px; font-size: 12.5px; color: var(--ink-mute); }
+        .ob-under { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 16px; padding: 6px 14px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); margin-top: 14px; font-size: 12.5px; color: var(--ink-mute); }
         .ob-under kbd { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
         .ob-under button { border: 0; background: none; font: inherit; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); cursor: pointer; padding: 0; }
         .ob-under button:hover { color: var(--ink); }
 
-        .ob-feed { margin-top: 64px; }
+        .ob-feed { margin-top: 8px; }
         .ob-sec { display: flex; align-items: baseline; justify-content: space-between; margin: 36px 0 12px; }
         .ob-sec h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
         .ob-sec a { font-size: 13px; color: var(--ink-3); }
@@ -432,8 +459,10 @@ export default function HomePage() {
 
         @media (max-width: 1000px) { .ob-vids { grid-template-columns: repeat(4, minmax(0, 1fr)); } .ob-vids .ob-vid:nth-child(5) { display: none; } }
         @media (max-width: 720px) {
-          .ob { padding: 16px 16px 120px !important; }
-          .ob-hero { padding-top: 4vh; }
+          .ob { padding: 0 16px 120px !important; }
+          .ob-hero { margin: 0 -16px; padding: calc(4vh + 40px) 16px 150px; min-height: 0; }
+          .ob-scene img { object-position: 30% 60%; }
+          .ob-strip { left: 16px; right: 16px; }
           .ob-hero h1 { font-size: 26px; }
           .ob-hero > p { font-size: 14px; }
           .ob-modes-wrap { width: 100%; }
@@ -443,7 +472,7 @@ export default function HomePage() {
           .ob-attach { width: min(300px, calc(100vw - 48px)); }
           .ob-hints { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; width: calc(100% + 32px); margin-left: -16px; margin-right: -16px; padding: 0 16px 4px; scrollbar-width: none; }
           .ob-hints button { flex: none; }
-          .ob-feed { margin-top: 40px; }
+          .ob-feed { margin-top: 0; }
           .ob-cont { grid-template-columns: 1fr; }
           .ob-vids { display: flex; overflow-x: auto; gap: 12px; margin: 0 -16px; padding: 0 16px 4px; }
           .ob-vids .ob-vid { flex: 0 0 40%; }
