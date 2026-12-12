@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import DodoPayments from 'dodopayments'
+import { packProductId } from '@/lib/dodo-webhook'
+import { isAdminEmail } from '@/lib/pov-access'
 
 export const maxDuration = 30
 
@@ -15,10 +17,10 @@ const DODO_PRODUCTS: Record<string, { monthly: string; annual: string }> = {
   agency:     { monthly: p('DODO_PRODUCT_AGENCY_MONTHLY',     'DODO_TEST_PRODUCT_AGENCY_MONTHLY'),     annual: p('DODO_PRODUCT_AGENCY_ANNUAL',     'DODO_TEST_PRODUCT_AGENCY_ANNUAL') },
   enterprise: { monthly: p('DODO_PRODUCT_ENTERPRISE_MONTHLY', 'DODO_TEST_PRODUCT_ENTERPRISE_MONTHLY'), annual: p('DODO_PRODUCT_ENTERPRISE_ANNUAL', 'DODO_TEST_PRODUCT_ENTERPRISE_ANNUAL') },
   // Credit packs (one-time, annual unused)
-  pack_250:  { monthly: p('DODO_PACK_250',  'DODO_TEST_PACK_250'),  annual: '' },
-  pack_500:  { monthly: p('DODO_PACK_500',  'DODO_TEST_PACK_500'),  annual: '' },
-  pack_1500: { monthly: p('DODO_PACK_1500', 'DODO_TEST_PACK_1500'), annual: '' },
-  pack_5000: { monthly: p('DODO_PACK_5000', 'DODO_TEST_PACK_5000'), annual: '' },
+  pack_250:  { monthly: packProductId('pack_250'),  annual: '' },
+  pack_500:  { monthly: packProductId('pack_500'),  annual: '' },
+  pack_1500: { monthly: packProductId('pack_1500'), annual: '' },
+  pack_5000: { monthly: packProductId('pack_5000'), annual: '' },
 }
 
 export async function POST(request: NextRequest) {
@@ -38,8 +40,8 @@ export async function POST(request: NextRequest) {
     const plan = DODO_PRODUCTS[planKey]
     if (!plan) return NextResponse.json({ error: 'Invalid plan' }, { status: 400 })
 
-    // Credit packs are for Starter and above only.
-    if (planKey.startsWith('pack_')) {
+    // Credit packs are for Starter and above only (admins can open any, to test checkout).
+    if (planKey.startsWith('pack_') && !isAdminEmail(userData.user.email)) {
       const { data: row } = await supabase.from('user_credits').select('plan').eq('user_id', userData.user.id).maybeSingle()
       if (!['starter', 'pro', 'agency', 'enterprise'].includes(row?.plan ?? 'free')) {
         return NextResponse.json({ error: 'Credit packs are available on Starter and above.' }, { status: 403 })

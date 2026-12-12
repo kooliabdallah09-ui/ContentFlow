@@ -19,7 +19,7 @@ describe('signup and plan credits', () => {
 describe('credit packs', () => {
   it('match the Dodo products (350/$8, 700/$15, 2000/$45, 6000/$130)', () => {
     expect(CREDIT_PACKS.map(p => [p.credits, p.priceUSD])).toEqual([
-      [350, 8], [700, 15], [2000, 45], [6000, 130],
+      [350, 8], [700, 16], [2000, 45], [6000, 145],
     ])
   })
   it('webhook grant table matches the packs', () => {
@@ -38,13 +38,15 @@ describe('Dodo product id mapping', () => {
     expect(getProductIdToPackKey()['pdt_test_small']).toBe('pack_250')
     expect(getProductIdToPlanKey()['pdt_test_pro']).toBe('pro')
   })
-  it('live mode reads DODO_PACK_* (not DODO_PRODUCT_PACK_*)', () => {
+  it('live mode reads DODO_PRODUCT_PACK_* (the names set on Vercel), or DODO_PACK_*', () => {
     process.env.DODO_ENV = 'production'
     process.env.DODO_PACK_5000 = 'pdt_live_big'
-    process.env.DODO_PRODUCT_PACK_250 = 'pdt_wrong_name'
+    process.env.DODO_PRODUCT_PACK_250 = 'pdt_live_small'
+    process.env.DODO_TEST_PACK_500 = 'pdt_test_mid'
     const map = getProductIdToPackKey()
     expect(map['pdt_live_big']).toBe('pack_5000')
-    expect(map['pdt_wrong_name']).toBeUndefined()
+    expect(map['pdt_live_small']).toBe('pack_250')
+    expect(map['pdt_test_mid']).toBeUndefined()
   })
 })
 

@@ -19,15 +19,16 @@ const GOOGLE_NB2_MODEL = process.env.GOOGLE_NANO_BANANA_MODEL || 'gemini-2.5-fla
 // Nano Banana 3 (released 2026-12-08, "Stable" on the Gemini API model page).
 // It now serves every 'pro' request: Google lists it at $0.0336 (1K) /
 // $0.0504 (2K) / $0.113 (4K) per image vs Pro's $0.134 / $0.134 / $0.24.
-// If Google refuses it (not enabled on the project, not on Vertex yet, a
-// renamed id), the request falls back to Nano Banana Pro so nothing breaks.
+// Vertex is asked first. If Vertex doesn't have it, the Gemini API is asked;
+// only when both refuse the model does the request fall back to Nano Banana
+// Pro, so nothing breaks. Results carry the model that really made them.
 // Set NANO_BANANA_3=0 to go back to Pro only.
 const GOOGLE_NB3_MODEL = process.env.GOOGLE_NANO_BANANA_3_MODEL || 'gemini-nano-banana-3'
 const NB3_ON = process.env.NANO_BANANA_3 !== '0'
 type ImageModel = 'pro' | 'nb2' | 'nb3'
-// Remembers, per server instance, that NB3 was refused so later calls skip
-// straight to Pro instead of paying a failed round trip every time.
-let nb3Refused = false
+// Remembers, per server instance, which service refused NB3 so later calls
+// skip it instead of paying a failed round trip every time.
+const nb3Refused = { vertex: false, gemini: false }
 function isModelUnavailable(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err)
   // 404 = model id unknown here. 400/403 count only when Google names the
@@ -39,6 +40,12 @@ function isModelUnavailable(err: unknown): boolean {
     && /not found|not supported|unsupported|does not exist|not available|not allowlisted|no access/i.test(msg)
     && !/billing|quota/i.test(msg)
 }
+// Vertex can't bill the Cloud project (billing off or not active yet). The
+// Gemini API key can sit on another project, so it's worth asking instead.
+function isBillingOff(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  return /error 403\b/.test(msg) && /billing/i.test(msg)
+}
 function modelId(model: ImageModel): string {
   return model === 'nb2' ? GOOGLE_NB2_MODEL : model === 'nb3' ? GOOGLE_NB3_MODEL : GOOGLE_PRO_MODEL
 }
@@ -46,6 +53,8 @@ function modelId(model: ImageModel): string {
 interface NanoBananaResult {
   imageBase64: string
   mimeType: string
+  /** The model that really made this image (Google's id). */
+  modelUsed?: string
 }
 
 // Vertex AI auth — mint an OAuth access token from the service-account JSON in
@@ -163,6 +172,7 @@ async function callNanoBananaVertex(
   return {
     imageBase64: imgPart.inlineData.data,
     mimeType: imgPart.inlineData.mimeType || 'image/png',
+    modelUsed: id,
   }
 }
 
@@ -231,6 +241,7 @@ async function callNanoBananaGoogle(
   return {
     imageBase64: imgPart.inlineData.data,
     mimeType: imgPart.inlineData.mimeType || 'image/png',
+    modelUsed: id,
   }
 }
 
@@ -253,13 +264,30 @@ async function callNanoBanana(
   resolution?: '1K' | '2K' | '4K',
 ): Promise<NanoBananaResult> {
   // 'pro' means "our premium image model", which is now Nano Banana 3.
-  if (model === 'pro' && NB3_ON && !nb3Refused) {
-    try {
-      return await callImageModel(prompt, referenceImages, aspectRatio, 'nb3', resolution)
-    } catch (e) {
-      if (!isModelUnavailable(e)) throw e
-      nb3Refused = true
-      console.warn('[nanobanana] Nano Banana 3 refused, using Pro:', e instanceof Error ? e.message.slice(0, 200) : e)
+  if (model === 'pro' && NB3_ON) {
+    const hasVertex = !!getVertexSA()
+    const hasGemini = !!process.env.GOOGLE_GENAI_API_KEY
+    if (hasVertex && !nb3Refused.vertex) {
+      try {
+        return await callImageModel(prompt, referenceImages, aspectRatio, 'nb3', resolution)
+      } catch (e) {
+        if (!isModelUnavailable(e)) throw e
+        nb3Refused.vertex = true
+        if (e instanceof Error && e.message.startsWith('Google Nano Banana error')) nb3Refused.gemini = true
+        console.warn('[nanobanana] Nano Banana 3 refused:', e instanceof Error ? e.message.slice(0, 200) : e)
+      }
+    }
+    if (hasGemini && !nb3Refused.gemini) {
+      try {
+        return await callNanoBananaGoogle(prompt + ANTI_UI_GUARD, referenceImages, aspectRatio, 'nb3', resolution)
+      } catch (e) {
+        // On Vertex-first setups the Gemini API is only a second chance, so any
+        // failure there goes on to Pro; only a refused model is remembered.
+        const refused = isModelUnavailable(e)
+        if (refused) nb3Refused.gemini = true
+        else if (!hasVertex) throw e
+        console.warn('[nanobanana] Gemini API failed on Nano Banana 3, using Pro:', e instanceof Error ? e.message.slice(0, 200) : e)
+      }
     }
   }
   return callImageModel(prompt, referenceImages, aspectRatio, model, resolution)
@@ -287,6 +315,10 @@ async function callImageModel(
       } catch (e) {
         lastErr = e
         const msg = e instanceof Error ? e.message : ''
+        if (genaiKey && isBillingOff(e)) {
+          console.error('[nanobanana] Vertex has no billing on this project, using the Gemini API:', msg.slice(0, 200))
+          return await callNanoBananaGoogle(prompt, referenceImages, aspectRatio, model, resolution)
+        }
         if (!msg.includes('429')) throw e   // non-rate-limit errors → fail fast
         console.warn(`[nanobanana] Vertex 429, retry ${attempt + 1}/2`)
       }

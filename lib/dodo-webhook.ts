@@ -44,15 +44,20 @@ export const PLAN_CREDITS: Record<string, number> = {
   enterprise: 25000,
 }
 
+/** The Dodo product for a credit pack. Live products are stored on Vercel as
+ *  DODO_PRODUCT_PACK_<n> (like the plans); DODO_PACK_<n> also works. Used by
+ *  both the checkout and the webhook, so the two can't drift apart. */
+export function packProductId(packKey: string): string {
+  const name = packKey.toUpperCase()
+  if (process.env.DODO_ENV !== 'production') return process.env[`DODO_TEST_${name}`] ?? ''
+  return process.env[`DODO_PRODUCT_${name}`] || process.env[`DODO_${name}`] || ''
+}
+
 // Build reverse map: Dodo product ID → pack key (checked at runtime so env vars are resolved)
 export function getProductIdToPackKey(): Record<string, string> {
-  const isTest = process.env.DODO_ENV !== 'production'
   const map: Record<string, string> = {}
   for (const packKey of Object.keys(PACK_CREDITS)) {
-    const envKey = isTest
-      ? `DODO_TEST_${packKey.toUpperCase()}`
-      : `DODO_${packKey.toUpperCase()}`
-    const productId = process.env[envKey]
+    const productId = packProductId(packKey)
     if (productId) map[productId] = packKey
   }
   return map

@@ -280,6 +280,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         usedReference: !!safeRefBase64,
         referenceCount: imageOpts.referenceImages?.length ?? (safeRefBase64 ? 1 : 0),
         model: model === 'nb2' ? 'nano-banana-2' : 'nano-banana-pro',
+        modelUsed: generated[0]?.modelUsed ?? null, // Google's id for the model that really ran
         resolution: model === 'pro' ? resolution : null,
         generatedAt: new Date().toISOString(),
       },
