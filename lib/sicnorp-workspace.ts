@@ -45,9 +45,9 @@ export async function loadWorkspace(supabase: SupabaseClient, userId: string): P
   const [brand, products, creators, scenes, ads, credits] = await Promise.all([
     loadBrandContext(supabase, userId).catch(() => null),
     safe(supabase.from('user_studio_products').select('id, name, description, photo_urls, product_type')
-      .eq('user_id', userId).order('last_used_at', { ascending: false, nullsFirst: false }).limit(12)),
+      .eq('user_id', userId).order('last_used_at', { ascending: false, nullsFirst: false }).limit(24)),
     safe(supabase.from('user_influencers').select('id, name, handle, niche, personality, portrait_url, is_seed')
-      .eq('user_id', userId).order('last_used_at', { ascending: false, nullsFirst: false }).limit(12)),
+      .eq('user_id', userId).order('last_used_at', { ascending: false, nullsFirst: false }).limit(24)),
     safe(supabase.from('user_scenes').select('id, name, category, description, hero_image_url')
       .eq('user_id', userId).order('last_used_at', { ascending: false, nullsFirst: false }).limit(12)),
     safe(supabase.from('ugc_content').select('id, status, created_at, metadata, storage_url')

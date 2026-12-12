@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fitPrompt, saysTheScript, spokenLines, withScriptLines } from '@/lib/spoken-lines'
 import { cleanPrompt } from '@/lib/ugc-seedance-prompt'
-import { isActorVoice, mp3Seconds, voicePrompt, voiceTooLong } from '@/lib/actor-voice'
+import { isActorVoice, mp3Seconds, referencePrompt, voiceTooLong } from '@/lib/actor-voice'
 
 const SCRIPT = `[BACKGROUND: Alpine Meadow Dusk — a hillside.]
 
@@ -58,7 +58,7 @@ describe('the optional ElevenLabs voice', () => {
   it('only takes voices from our list, and talks about references', () => {
     expect(isActorVoice('Rachel')).toBe(false)
     expect(isActorVoice('s3TPKV1kjDlVtZbl4Ksh')).toBe(true)
-    const p = voicePrompt('Opens on the first frame. CHARACTER: the person in the first frame.', true)
+    const p = referencePrompt('Opens on the first frame. CHARACTER: the person in the first frame.', ['Tee'], true)
     expect(p).toContain('Audio 1')
     expect(p).toContain('Image 2')
     expect(p).not.toContain('first frame')

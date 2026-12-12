@@ -581,6 +581,8 @@ export async function generateCharacterWithProduct(
   resolution?: '1K' | '2K' | '4K',
   // From inferProductCategory: decides whether it is worn or held, and its size.
   productCategory?: string,
+  // Other, DIFFERENT products that are in the same ad.
+  otherProducts?: Array<{ name: string; base64: string; mimeType: string }>,
 ): Promise<NanoBananaResult> {
   // Adaptive product placement — the reference image can be either a physical product
   // (skincare bottle, perfume) OR a screenshot of a software UI / app. Telling Nano
@@ -692,6 +694,13 @@ Render in ${aspectRatio} aspect ratio.${customInstructions?.trim() ? `\n\nUSER I
   if (extraProductRefs?.length) {
     refs.push(...extraProductRefs)
     finalPrompt += `\n\nADDITIONAL REFERENCE IMAGES: ${extraProductRefs.length} extra image(s) attached AFTER the main product photo, numbered image1 through image${extraProductRefs.length} in the order they were attached. These may be: (a) additional angles/states of the SAME product (packaging vs. contents), or (b) mood-board / style / composition references the user wants incorporated. If the user's brief mentions "@image1", "@image2" etc., treat each numbered reference exactly as the brief describes — use the referenced image for that specific purpose (packaging fidelity, model likeness, scene composition, product state, etc.). If the brief doesn't mention them, default to treating them as extra angles of the same product for maximum fidelity.`
+  }
+  if (otherProducts?.length) {
+    const at = refs.length
+    refs.push(...otherProducts.map(p => ({ base64: p.base64, mimeType: p.mimeType })))
+    finalPrompt += `\n\nSEVERAL PRODUCTS — CRITICAL: this ad shows ${otherProducts.length + 1} DIFFERENT products. The main one, "${productName}", is the product described above: it is the only one the person ${worn ? 'wears' : 'holds'}. The others are also in this photo, once each, close to the person and easy to see:
+${otherProducts.map((p, i) => `- image ${at + i + 1}: "${p.name}"`).join('\n')}
+${worn ? 'Hang the other clothes on a rail, hook or fence beside the person, or lay them over something, at full adult size with their design facing the camera. The person does not wear them.' : 'Place the others on a surface beside the person, each at its real size, facing the camera.'} Use a support that belongs in this place. Each product keeps its OWN colours, print, lettering and shape from its own image. Never mix designs, never repeat one product in place of another, and add no product that is not in the images.`
   }
   return callNanoBanana(finalPrompt, refs, aspectRatio, 'pro', resolution)
 }
@@ -820,10 +829,14 @@ export async function refineProductInFrame(
   productName: string,
   aspectRatio: '9:16' | '1:1' | '16:9' | '3:4' = '9:16',
   productCategory?: string,
+  otherProducts?: Array<{ name: string; base64: string; mimeType: string }>,
 ): Promise<NanoBananaResult> {
-  const prompt = `Two images are attached.
+  const prompt = `${otherProducts?.length ? `${2 + otherProducts.length}` : 'Two'} images are attached.
 - Image 1 (SCENE): a first-frame photograph of a person holding or displaying a product. Preserve EVERYTHING in this image — the person's face, skin, hair, hands, wardrobe, background, lighting, mood, camera framing, and depth of field — with pixel-level fidelity. Do NOT redesign the person, background, or scene. Do NOT alter their expression or pose.
-- Image 2 (PRODUCT): a clean reference photo of ${productName}. This is the source of truth for the packaging's exact label text, logo, colours, geometry, proportions, and any typography.
+- Image 2 (PRODUCT): a clean reference photo of ${productName}. This is the source of truth for the packaging's exact label text, logo, colours, geometry, proportions, and any typography.${otherProducts?.length ? `
+${otherProducts.map((p, i) => `- Image ${i + 3} (ANOTHER PRODUCT): "${p.name}".`).join('\n')}
+
+SEVERAL PRODUCTS: Image 1 shows ${otherProducts.length + 1} different products. Image 2 is ONLY the one the person wears or holds. The others are beside them: correct each one, where it already is, against its own image. Never put one product's design on another, and never remove or repeat one.` : ''}
 
 TASK: Replace whatever product-shaped object is currently in the person's hand (or on their body / in front of them) in Image 1 with the EXACT product from Image 2. Match the product's real orientation, real label text (letter-for-letter), real logo mark, real colours, real materials, and real proportions. If the object in Image 1 is misspelled, blurred, or a rough approximation, replace it entirely with the product from Image 2.
 
@@ -847,6 +860,7 @@ Output a single hyper-realistic phone-camera photograph, rendered in ${aspectRat
     [
       { base64: frameBase64, mimeType: frameMimeType },
       { base64: productBase64, mimeType: productMimeType },
+      ...(otherProducts ?? []).map(p => ({ base64: p.base64, mimeType: p.mimeType })),
     ],
     aspectRatio,
   )

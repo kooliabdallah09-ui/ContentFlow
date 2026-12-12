@@ -19,6 +19,8 @@ Rules:
 
 Reply with the prompt only.`
 
+const WITH_PERSON = 'The person from the reference is in the photo, face visible, wearing or holding the product.'
+
 type Ref = { base64: string; mimeType: string }
 
 export async function writePhotoPrompt(request: string, opts: { ratio?: string; refs?: Ref[]; productName?: string; hasPerson?: boolean } = {}): Promise<string> {
@@ -31,7 +33,7 @@ export async function writePhotoPrompt(request: string, opts: { ratio?: string; 
       messages: [{
         role: 'user',
         content: [
-          ...(opts.refs ?? []).slice(0, 2).map(r => ({
+          ...(opts.refs ?? []).slice(0, 4).map(r => ({
             type: 'image' as const,
             source: { type: 'base64' as const, media_type: r.mimeType as 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif', data: r.base64 },
           })),
@@ -39,10 +41,10 @@ export async function writePhotoPrompt(request: string, opts: { ratio?: string; 
             type: 'text',
             text: [
               opts.productName ? `Product: ${opts.productName}` : '',
-              opts.hasPerson ? 'A saved person will appear in it. Do not describe their face, hair or body.' : '',
-              opts.refs?.length ? 'A product photo is attached.' : 'No photo is attached.',
+              opts.refs?.length ? (opts.refs.length > 1 ? `${opts.refs.length} photos are attached. When they show different products, all of them are in the picture: name each one.` : 'A product photo is attached.') : 'No photo is attached.',
               opts.ratio ? `Shape: ${opts.ratio}` : '',
               `Their request:\n<request>\n${request.slice(0, 3000)}\n</request>`,
+              opts.hasPerson ? 'REQUIRED, over their request: one person they chose is in this photo, with the face visible. If the request shows nobody (a flat lay, a product alone), change the shot so the person wears or holds the product in that same place, light and mood. With several products, they wear or hold one and the others are beside them. Write "the person": never describe or guess their face, hair, body, age or gender.' : '',
             ].filter(Boolean).join('\n'),
           },
         ],
@@ -50,9 +52,10 @@ export async function writePhotoPrompt(request: string, opts: { ratio?: string; 
     })
     const out = msg.content.map(b => (b.type === 'text' ? b.text : '')).join('').trim()
     // Cut off or empty: the user's words are safer than half a prompt.
-    return msg.stop_reason === 'end_turn' && out.length > 30 ? out : request
+    const prompt = msg.stop_reason === 'end_turn' && out.length > 30 ? out : request
+    return opts.hasPerson && !/\bperson\b/i.test(prompt) ? `${prompt}\n\n${WITH_PERSON}` : prompt
   } catch (err) {
     console.warn('[photo-prompt] using the request as typed:', err instanceof Error ? err.message : err)
-    return request
+    return opts.hasPerson ? `${request}\n\n${WITH_PERSON}` : request
   }
 }

@@ -36,8 +36,8 @@ const WORD_MS = 22
 function cardSummary(c: Card): string {
   switch (c.type) {
     case 'questions': return `[[card Asked: ${c.questions.map(q => `${q.label} (${q.options.map(o => o.label).join(' / ')})`).join('; ')}${c.answered ? `. User chose: ${Object.values(c.answered).join(', ')}` : ''}]]`
-    case 'ad-plan': return `[[card Video ad plan${c.variant ? ` (variant ${c.variant})` : ''} for ${c.productName}: ${c.creator}${c.creatorId ? ` [creatorId ${c.creatorId}]` : ''}, ${c.angle}, ${c.scene}, ${c.duration}s. Lines: ${c.beats.map(b => b.line).join(' | ')}.${c.onScreen ? ` On screen: ${describeOnScreen(c.onScreen, c.duration)}.` : ''} Status: ${c.stage === 'done' ? 'made' : c.stage && c.stage !== 'idle' ? c.stage : 'not made yet'}]]`
-    case 'photos': return `[[card Photo card: ${c.prompt}. ${c.stage === 'done' ? 'Made.' : 'Not made yet.'}]]`
+    case 'ad-plan': return `[[card Video ad plan${c.variant ? ` (variant ${c.variant})` : ''} for ${c.productName}${c.productId ? ` [productId ${c.productId}]` : ''}${c.moreProductIds?.length ? ` plus [moreProductIds ${c.moreProductIds.join(', ')}]` : ''}: ${c.creator}${c.creatorId ? ` [creatorId ${c.creatorId}]` : ''}, ${c.angle}, ${c.scene}, ${c.duration}s. Lines: ${c.beats.map(b => b.line).join(' | ')}.${c.onScreen ? ` On screen: ${describeOnScreen(c.onScreen, c.duration)}.` : ''} Status: ${c.stage === 'done' ? 'made' : c.stage && c.stage !== 'idle' ? c.stage : 'not made yet'}]]`
+    case 'photos': return `[[card Photo card${c.productId ? ` [productId ${c.productId}]` : ''}${c.moreProductIds?.length ? ` [moreProductIds ${c.moreProductIds.join(', ')}]` : ''}${c.creatorId ? ` [creatorId ${c.creatorId}]` : ''}: ${c.prompt}. ${c.stage === 'done' ? 'Made.' : 'Not made yet.'}]]`
     case 'clip': return `[[card Clip card: ${c.prompt}. ${c.stage === 'done' ? 'Made.' : 'Not made yet.'}]]`
     case 'voice': return `[[card Voiceover card (${c.voiceId}): ${c.text}]]`
     case 'hooks': return `[[card Hooks shown: ${c.hooks.map(h => `${h.label}: ${h.line}`).join(' | ')}]]`

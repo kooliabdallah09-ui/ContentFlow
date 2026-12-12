@@ -22,6 +22,9 @@ export interface Beat { time: string; action: string; line: string }
 
 export type RunStage = 'idle' | 'frames' | 'pick' | 'animating' | 'rendering' | 'done' | 'error'
 
+/** How many products one ad or photo can show. */
+export const MAX_PRODUCTS = 4
+
 export type Card =
   | { type: 'questions'; questions: Question[]; tip?: string; answered?: Record<string, string> }
   | {
@@ -42,6 +45,10 @@ export type Card =
       sceneId?: string
       /** A saved product (user_studio_products); its photo is sent as the product reference. */
       productId?: string
+      /** More saved products shown in the same ad, after the main one. */
+      moreProductIds?: string[]
+      /** The user chose the products on the card: they win over a photo attached to the chat. */
+      productsPicked?: boolean
       /** Variant label when Sicnorp proposes several ads to test against each other. */
       variant?: string
       beats: Beat[]
@@ -56,7 +63,7 @@ export type Card =
       creditsUsed?: number
       error?: string
     }
-  | { type: 'photos'; prompt: string; /** Saved product whose photo is the reference. */ productId?: string; /** The user rewrote the prompt, so Haiku reads it first. */ typed?: boolean; ratio: '1:1' | '4:5' | '9:16' | '16:9'; count: number; stage?: RunStage; urls?: string[]; creditsUsed?: number; error?: string }
+  | { type: 'photos'; prompt: string; /** A saved AI creator who is in the photo. */ creatorId?: string; /** Saved product whose photo is the reference. */ productId?: string; moreProductIds?: string[]; productsPicked?: boolean; /** The user rewrote the prompt, so Haiku reads it first. */ typed?: boolean; ratio: '1:1' | '4:5' | '9:16' | '16:9'; count: number; stage?: RunStage; urls?: string[]; creditsUsed?: number; error?: string }
   | { type: 'clip'; prompt: string; duration: 5 | 10; stage?: RunStage; contentId?: string; predictionId?: string; videoUrl?: string; creditsUsed?: number; error?: string }
   | { type: 'voice'; text: string; voiceId: string; stage?: RunStage; audioUrl?: string; creditsUsed?: number; error?: string }
   | { type: 'hooks'; hooks: { label: string; line: string }[] }

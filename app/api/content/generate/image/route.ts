@@ -1,5 +1,6 @@
 import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
+import { loadAdProducts } from '@/lib/ad-products'
 import { writePhotoPrompt } from '@/lib/photo-prompt'
 import { CREDIT_COSTS } from '@/lib/credits'
 import { NB_PRO_IMAGE_CR, NB_PRO_IMAGE_4K_CR } from '@/lib/image-pricing'
@@ -103,7 +104,9 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       model: modelRaw,
       resolution: resolutionRaw,
       influencerId,
+      creatorRequired, // the user chose this creator: they are in the photo, always
       studioProductId,
+      moreProductIds, // other saved products in the same photo
       size = '1024x1024',
       quantity = 1,
       ratio,
@@ -205,7 +208,9 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         // NOT swap it for the influencer's face. This avoids the failure mode
         // where a female influencer + "young man at desk" prompt produces
         // just the influencer's stock portrait with no scene.
-        promptPrefix += `IDENTITY LOCK (apply only if compatible with the scene): if the scene below shows a person AND the described subject (gender, age, ethnicity) is compatible with this identity, render THAT person with this exact face, hair, skin tone, and build:\n\n${inf.appearance_prompt}\n\nIf the scene explicitly describes a subject that CONTRADICTS this identity (different gender, very different age), IGNORE this identity block and render the scene's subject as described. The scene direction always wins over the identity lock.\n\nWhen this identity IS used, they appear candidly in the visual — mid-action, natural face, no plastic face, no AI-smooth skin, not posing at the camera, not necessarily centered.\n\n`
+        promptPrefix += creatorRequired === true
+          ? `THE PERSON: exactly one person is in this photo, and it is the person in the first reference image(s). Same face, hair, skin tone, age and build. If a reference shows several views of them, it is still one person. They look natural and candid, with real skin.\n\n`
+          : `IDENTITY LOCK (apply only if compatible with the scene): if the scene below shows a person AND the described subject (gender, age, ethnicity) is compatible with this identity, render THAT person with this exact face, hair, skin tone, and build:\n\n${inf.appearance_prompt}\n\nIf the scene explicitly describes a subject that CONTRADICTS this identity (different gender, very different age), IGNORE this identity block and render the scene's subject as described. The scene direction always wins over the identity lock.\n\nWhen this identity IS used, they appear candidly in the visual — mid-action, natural face, no plastic face, no AI-smooth skin, not posing at the camera, not necessarily centered.\n\n`
       }
     }
     if (typeof studioProductId === 'string' && studioProductId.length > 0) {
@@ -223,10 +228,24 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         promptPrefix += `PRODUCT LOCK — the attached reference photo(s) show the EXACT product "${prod.name}". The rendered image MUST feature THIS product, faithfully reproduced from the reference. Do NOT invent a different product from the same category. Do NOT redesign, restyle, recolour, or "upgrade" the product. Do NOT swap it for a generic stand-in. Every scene, prop, and lighting choice in the prompt is styling AROUND this specific product.\n\n`
       }
     }
+    // An uploaded product photo goes next to the creator, not instead of them.
+    if (identityCount && featureRefs.length === identityCount) featureRefs.push(...uploadedRefs)
     if (featureRefs.length) {
       featureHint = identityCount > 0
         ? `The FIRST ${identityCount} reference image(s) define an exact person — face, hair, skin tone, build ONLY; clothing may change per the prompt.${featureRefs.length > identityCount ? ' The remaining image(s) show the EXACT product — preserve its packaging, label text, colours, shape and proportions perfectly; never redesign it, never substitute a similar-looking product.' : ''} Apply the prompt as scene + styling around them.`
         : 'CRITICAL: The attached reference photos show the ACTUAL product. Reproduce it faithfully — packaging, label text, colours, shape, proportions, materials. Do NOT invent a different-looking product from the same category. Do NOT substitute a generic stand-in. The prompt describes the scene AROUND this exact product; the product itself must be visually identical to the reference.'
+    }
+
+    // Several products: one photo each, the main one first (its saved photo, or
+    // the one the user attached).
+    const others = await loadAdProducts(supabase, userId, moreProductIds)
+    if (others.length) {
+      const main = featureRefs[identityCount] ?? uploadedRefs[0]
+      featureRefs.splice(identityCount, featureRefs.length, ...(main ? [main] : []), ...others)
+      const names = [...(main ? [productName ?? 'the main product'] : []), ...others.map(p => p.name)]
+      promptPrefix = promptPrefix.replace(/PRODUCT LOCK[\s\S]*$/, '')
+      productName = names.join(', ')
+      featureHint = `${identityCount ? `The FIRST ${identityCount} reference image(s) define an exact person: face, hair, skin tone, build only. ` : ''}The photo shows ${names.length} DIFFERENT products, once each: ${names.map((n, i) => `reference image ${identityCount + i + 1} is "${n}"`).join(', ')}. Each keeps its own shape, colours, print and lettering exactly, at its real size. Never mix their designs, never repeat one in place of another, never leave one out.`
     }
 
     // Generate all images in parallel — NB Pro can take 130-250s per call so

@@ -12,13 +12,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { Card } from '@/lib/sicnorp'
-import type { Workspace } from '@/lib/sicnorp-workspace'
+import type { Workspace, WsCreator, WsProduct } from '@/lib/sicnorp-workspace'
 import { ugcPackageCost, SEEDANCE_CR_PER_SECOND } from '@/lib/ugc-pricing'
 import { getSupabase } from '@/lib/auth'
 import { canAccessMagi } from '@/lib/pov-access'
 import { ELEVENLABS_VOICES } from '@/lib/elevenlabs'
 import { NB_PRO_IMAGE_CR, SCENE_CREATE_CR, CREATOR_CREATE_CR, CREATOR_CREATE_NB2_CR } from '@/lib/image-pricing'
-import { BRAND_FIELDS, CREATOR_TRAITS, type BrandField } from '@/lib/sicnorp'
+import { BRAND_FIELDS, CREATOR_TRAITS, MAX_PRODUCTS, type BrandField } from '@/lib/sicnorp'
 import { AdTeardown } from '@/components/AdTeardown'
 import { daysLive } from '@/lib/watchlist'
 import { SicnorpMark } from './SicnorpMark'
@@ -74,6 +74,87 @@ async function urlToBase64(url: string): Promise<{ base64: string; mimeType: str
   const blob = await r.blob()
   const dataUrl: string = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = rej; fr.readAsDataURL(blob) })
   return { base64: dataUrl.slice(dataUrl.indexOf(',') + 1), mimeType: blob.type || 'image/jpeg' }
+}
+
+/* ── Which products are in it ──────────────────────────────────────────── */
+
+type WithProducts = { productId?: string; moreProductIds?: string[]; productsPicked?: boolean }
+
+/** The products on a card, main one first. A photo attached to the chat is the
+ *  main product until the user picks on the card. */
+function productsOf(card: WithProducts, ctx: CardCtx) {
+  const find = (id?: string) => ctx.ws?.products.find(p => p.id === id)
+  const attached = !card.productsPicked && ctx.productImage ? ctx.productImage : null
+  const more = (card.moreProductIds ?? []).map(find).filter((p): p is WsProduct => !!p?.photo)
+  const first = attached ? undefined : find(card.productId)
+  // A main product without a photo can't stand next to others.
+  const saved = [...(first && (first.photo || !more.length) ? [first] : []), ...more]
+  return { attached, saved, main: attached ? undefined : saved[0], more: attached ? saved : saved.slice(1) }
+}
+
+function ProductPicker({ card, ctx, onPick }: { card: WithProducts; ctx: CardCtx; onPick: (patch: WithProducts, main?: WsProduct) => void }) {
+  const { attached, saved } = productsOf(card, ctx)
+  const ids = saved.filter(p => p.photo).map(p => p.id)
+  const count = ids.length + (attached ? 1 : 0)
+  const set = (next: string[], keepPhoto: boolean) => {
+    if (keepPhoto) onPick({ productId: card.productId, moreProductIds: next.length ? next : undefined, productsPicked: undefined })
+    else onPick({ productId: next[0], moreProductIds: next.length > 1 ? next.slice(1) : undefined, productsPicked: true }, ctx.ws?.products.find(p => p.id === next[0]))
+  }
+  return (
+    <div className="sx-prods">
+      <div className="sx-prods-g">
+        {attached ? (
+          <button type="button" className="on" aria-pressed disabled={!ids.length} title={ids.length ? 'Leave out' : 'Pick another product first'} onClick={() => set(ids, false)}>
+            <span><img src={attached.preview} alt="" />{/* eslint-disable-line @next/next/no-img-element */}<b>1</b></span><em>Your photo</em>
+          </button>
+        ) : null}
+        {ctx.ws?.products.map(p => {
+          const at = ids.indexOf(p.id)
+          const on = at >= 0
+          const off = !p.photo || (on ? count === 1 : count >= MAX_PRODUCTS)
+          return (
+            <button key={p.id} type="button" className={on ? 'on' : ''} aria-pressed={on} disabled={off}
+              title={!p.photo ? `${p.name}: add a photo in Products first` : p.name}
+              onClick={() => set(on ? ids.filter(x => x !== p.id) : [...ids, p.id], !!attached)}>
+              <span>{p.photo ? <img src={p.photo} alt="" loading="lazy" /> : null}{/* eslint-disable-line @next/next/no-img-element */}{on ? <b>{at + 1 + (attached ? 1 : 0)}</b> : null}</span>
+              <em>{shortName(p.name)}</em>
+            </button>
+          )
+        })}
+      </div>
+      <p>{`Pick up to ${MAX_PRODUCTS}. Number 1 comes first.`} <Link className="sx-lnk" href="/generate/products">Add a product</Link></p>
+    </div>
+  )
+}
+
+/** "DÉPART Tee – Last Ferry | SHOP" → "DÉPART Tee", for rows that list several. */
+const shortName = (n: string) => n.split(/\s+[–—|]\s+/)[0] || n
+
+/** The account's own AI creators, by portrait. */
+function CreatorPicker({ ctx, value, none, onPick }: { ctx: CardCtx; value?: string; none: string; onPick: (c?: WsCreator) => void }) {
+  return (
+    <div className="sx-prods">
+      <div className="sx-prods-g">
+        <button type="button" className={value ? '' : 'on'} aria-pressed={!value} onClick={() => onPick(undefined)}>
+          <span className="sx-none"><Svg d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></span><em>{none}</em>
+        </button>
+        {ctx.ws?.creators.map(c => (
+          <button key={c.id} type="button" className={value === c.id ? 'on' : ''} aria-pressed={value === c.id} title={[c.name, c.niche].filter(Boolean).join(' · ')} onClick={() => onPick(c)}>
+            <span className="sx-face">{c.portrait ? <img src={c.portrait} alt="" loading="lazy" /> : null}{/* eslint-disable-line @next/next/no-img-element */}</span>
+            <em>{c.name}</em>
+          </button>
+        ))}
+      </div>
+      <p><Link className="sx-lnk" href="/influencers">Create a creator</Link></p>
+    </div>
+  )
+}
+
+function ProductThumbs({ card, ctx }: { card: WithProducts; ctx: CardCtx }) {
+  const { attached, saved } = productsOf(card, ctx)
+  const pics = [...(attached ? [attached.preview] : []), ...saved.map(p => p.photo).filter((u): u is string => !!u)]
+  // eslint-disable-next-line @next/next/no-img-element
+  return pics.length ? <span className="sx-thumbs">{pics.map((u, i) => <img key={i} src={u} alt="" />)}</span> : null
 }
 
 export async function api<T>(ctx: CardCtx, url: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<T> {
@@ -217,7 +298,7 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
   const script = (beats = card.beats) => beats.filter(b => b.line.trim())
     .map(b => `[${b.time}]\n(${b.action})\n"${b.line.trim().replace(/^["“]|["”]$/g, '')}"`).join('\n\n')
   const direction = (beats = card.beats) => [
-    `Creator: ${card.creator}.`, card.scene ? `Scene: ${card.scene}.` : '', card.angle ? `Angle: ${card.angle}.` : '',
+    `Creator: ${card.creator}. It is the person in the picture, even if an action below says he or she.`, card.scene ? `Scene: ${card.scene}.` : '', card.angle ? `Angle: ${card.angle}.` : '',
     ...beats.map(b => `${b.time}: ${b.action}`),
     card.onScreen ? 'No text, captions or subtitles in the picture: they are added afterwards.' : '',
   ].filter(Boolean).join('\n')
@@ -231,18 +312,39 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
 
   const creatorRow = card.creatorId ? ctx.ws?.creators.find(c => c.id === card.creatorId) : undefined
   const sceneRow = card.sceneId ? ctx.ws?.scenes.find(x => x.id === card.sceneId) : undefined
-  const savedProduct = card.productId ? ctx.ws?.products.find(p => p.id === card.productId) : undefined
+  const prods = productsOf(card, ctx)
+  // The attached photo is named by the card; saved products by their own name.
+  const names = [prods.main && (card.productsPicked || prods.more.length) ? prods.main.name : card.productName, ...prods.more.map(p => p.name)]
   const [swap, setSwap] = useState(false)
+  // Until a frame is animated, the cast and products can change; frames already
+  // made show the old choice, so they go.
+  const editable = stage === 'idle' || stage === 'error' || (stage === 'pick' && !busy)
+  const redoFrames = stage === 'pick' ? { stage: 'idle' as const, frames: undefined, picked: undefined, error: undefined } : {}
+  const setCreator = (c?: WsCreator) => {
+    if (c?.id === card.creatorId) return
+    // The actions may name the old creator.
+    const old = creatorRow?.name.trim()
+    const to = c ? c.name.trim().split(/\s+/)[0] : 'The creator'
+    const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const rename = (t: string) => old
+      ? t.replace(new RegExp(`(?<![\\p{L}])(?:${esc(old)}|${esc(old.split(/\s+/)[0])})(?![\\p{L}])`, 'gu'), to) : t
+    ctx.update({ ...redoFrames, creatorId: c?.id, creator: c?.name ?? 'A new face that fits', beats: readBeats().map(b => ({ ...b, action: rename(b.action) })) })
+  }
+  const [picking, setPicking] = useState(false)
+  // True once the choice no longer matches what the script was written for.
+  const [changed, setChanged] = useState(false)
 
   // The photo the user attached wins; otherwise the saved product's own photo.
   const productBits = async () => {
-    let img = ctx.productImage ? { base64: ctx.productImage.base64, mimeType: ctx.productImage.mimeType } : null
-    if (!img && savedProduct?.photo) img = await urlToBase64(savedProduct.photo).catch(() => null)
+    let img = prods.attached ? { base64: prods.attached.base64, mimeType: prods.attached.mimeType } : null
+    if (!img && prods.main?.photo) img = await urlToBase64(prods.main.photo).catch(() => null)
+    if (!img && prods.more.length) throw new Error(`The photo of ${names[0]} could not be loaded. Nothing was charged; try again.`)
     return {
-      productName: card.productName,
-      productDescription: card.productDescription || card.productName,
+      productName: names[0],
+      productDescription: card.productDescription || names[0],
       productImageBase64: img?.base64,
       productImageMimeType: img?.mimeType,
+      moreProductIds: prods.more.length ? prods.more.map(p => p.id) : undefined,
     }
   }
 
@@ -356,27 +458,41 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
       {stage !== 'done' ? (
         <>
           <dl className="sx-spec">
-            <dt className="sx-st" style={{ '--i': 1 } as React.CSSProperties}>Product</dt><dd className="sx-st" style={{ '--i': 1 } as React.CSSProperties}>{card.productName}</dd>
+            <dt className="sx-st" style={{ '--i': 1 } as React.CSSProperties}>{names.length > 1 ? 'Products' : 'Product'}</dt>
+            <dd className="sx-st sx-cast" style={{ '--i': 1 } as React.CSSProperties}>
+              <ProductThumbs card={card} ctx={ctx} />
+              <span title={names.join(', ')}>{names.length > 1 ? names.map(shortName).join(', ') : names[0]}</span>
+              {ctx.ws && ctx.ws.products.length > 0 && editable ? (
+                <button type="button" className="sx-lnk" aria-expanded={picking} onClick={() => setPicking(v => !v)}>{picking ? 'Done' : names.length > 1 ? 'Change' : 'Add or change'}</button>
+              ) : null}
+            </dd>
+            {picking && ctx.ws && editable ? (
+              <dd style={{ gridColumn: '1 / -1', padding: 0 }}>
+                <ProductPicker card={card} ctx={ctx} onPick={(patch, main) => {
+                  setChanged(true)
+                  ctx.update({ ...redoFrames, ...patch, ...(main && main.id !== prods.main?.id ? { productName: main.name, productDescription: main.description } : {}) })
+                }} />
+              </dd>
+            ) : null}
+            {changed && editable ? (
+              <dd className="sx-note" style={{ gridColumn: '1 / -1' }}>
+                The script was written before you changed the products. <button type="button" className="sx-lnk" onClick={() => {
+                  setPicking(false); setChanged(false)
+                  ctx.say(`Rewrite ad${card.variant ? ` ${card.variant}` : ''} to show ${names.length > 1 ? `these products, in this order: ${names.join(', ')}` : names[0]}. Keep the creator, scene and length.`)
+                }}>Ask Sicnorp to rewrite it</button>
+              </dd>
+            ) : null}
             <dt className="sx-st" style={{ '--i': 2 } as React.CSSProperties}>Creator</dt>
             <dd className="sx-st sx-cast" style={{ '--i': 2 } as React.CSSProperties}>
               {creatorRow?.portrait ? <img src={creatorRow.portrait} alt="" /> : null /* eslint-disable-line @next/next/no-img-element */}
               <span>{card.creator}{!sceneRow && card.scene ? `, ${card.scene}` : ''}</span>
-              {ctx.ws && ctx.ws.creators.length > 0 && !running ? (
-                <button type="button" className="sx-lnk" onClick={() => setSwap(v => !v)}>{swap ? 'Close' : 'Change'}</button>
+              {ctx.ws && ctx.ws.creators.length > 0 && editable ? (
+                <button type="button" className="sx-lnk" aria-expanded={swap} onClick={() => setSwap(v => !v)}>{swap ? 'Done' : 'Change'}</button>
               ) : null}
             </dd>
-            {swap && ctx.ws ? (
-              <dd className="sx-swap" style={{ gridColumn: '1 / -1' }}>
-                {ctx.ws.creators.map(c => (
-                  <button key={c.id} type="button" className={c.id === card.creatorId ? 'on' : ''}
-                    onClick={() => { ctx.update({ creatorId: c.id, creator: c.name }); setSwap(false) }}>
-                    {c.portrait ? <img src={c.portrait} alt="" /> : <i />}{/* eslint-disable-line @next/next/no-img-element */}
-                    <span>{c.name}</span>
-                  </button>
-                ))}
-                {card.creatorId ? (
-                  <button type="button" onClick={() => { ctx.update({ creatorId: undefined, creator: 'A new face that fits' }); setSwap(false) }}><i /><span>New face</span></button>
-                ) : null}
+            {swap && ctx.ws && editable ? (
+              <dd style={{ gridColumn: '1 / -1', padding: 0 }}>
+                <CreatorPicker ctx={ctx} value={card.creatorId} none="New face" onPick={setCreator} />
               </dd>
             ) : null}
             {sceneRow ? <>
@@ -530,7 +646,11 @@ function Photos({ card, ctx }: { card: Extract<Card, { type: 'photos' }>; ctx: C
   const stage = card.stage ?? 'idle'
   const [prompt, setPrompt] = useState(card.prompt)
   const cost = card.count * PHOTO_CR
-  const saved = card.productId ? ctx.ws?.products.find(p => p.id === card.productId && p.photo) : undefined
+  const prods = productsOf(card, ctx)
+  const [picking, setPicking] = useState(false)
+  const [casting, setCasting] = useState(false)
+  const creator = card.creatorId ? ctx.ws?.creators.find(c => c.id === card.creatorId) : undefined
+  const names = [...(prods.attached ? ['your photo'] : []), ...prods.saved.filter(p => p.photo).map(p => p.name)]
   async function make() {
     ctx.update({ prompt, typed: card.typed || prompt.trim() !== card.prompt.trim() || undefined, stage: 'frames', error: undefined })
     try {
@@ -538,8 +658,11 @@ function Photos({ card, ctx }: { card: Extract<Card, { type: 'photos' }>; ctx: C
         prompt, ratio: card.ratio, quantity: card.count, style: 'realistic',
         // Sicnorp already wrote the prompt; only words typed over it need reading.
         understand: prompt.trim() !== card.prompt.trim() || card.typed || undefined,
-        studioProductId: !ctx.productImage && saved ? saved.id : undefined,
-        userRefImages: ctx.productImage ? [{ base64: ctx.productImage.base64, mimeType: ctx.productImage.mimeType }] : undefined,
+        influencerId: creator?.id,
+        creatorRequired: !!creator || undefined,
+        studioProductId: prods.main?.photo ? prods.main.id : undefined,
+        moreProductIds: prods.more.length ? prods.more.map(p => p.id) : undefined,
+        userRefImages: prods.attached ? [{ base64: prods.attached.base64, mimeType: prods.attached.mimeType }] : undefined,
       })
       ctx.refreshCredits()
       ctx.update({ stage: 'done', urls: data.images ?? [], creditsUsed: data.creditDeducted })
@@ -569,7 +692,22 @@ function Photos({ card, ctx }: { card: Extract<Card, { type: 'photos' }>; ctx: C
           </div>
         ) : null}
         {card.error ? <p className="sx-err" style={{ margin: '10px 0 0' }}>{card.error}</p> : null}
-        {(ctx.productImage || saved) && (stage === 'idle' || stage === 'error') ? <p className="sx-note" style={{ margin: '10px 0 0' }}>Uses {ctx.productImage ? 'your product photo' : `the photo of ${saved?.name}`} as the reference.</p> : null}
+        {stage === 'idle' || stage === 'error' ? (
+          <div className="sx-cast" style={{ marginTop: 10 }}>
+            <ProductThumbs card={card} ctx={ctx} />
+            <span className="sx-note">{names.length ? `Uses ${names.map(shortName).join(', ')}` : 'No product photo'}</span>
+            {ctx.ws?.products.some(p => p.photo) ? <button type="button" className="sx-lnk" aria-expanded={picking} onClick={() => { setPicking(v => !v); setCasting(false) }}>{picking ? 'Done' : names.length ? 'Add or change' : 'Pick products'}</button> : null}
+          </div>
+        ) : null}
+        {(stage === 'idle' || stage === 'error') && ctx.ws?.creators.length ? (
+          <div className="sx-cast" style={{ marginTop: 8 }}>
+            {creator?.portrait ? <img src={creator.portrait} alt="" /> : null /* eslint-disable-line @next/next/no-img-element */}
+            <span className="sx-note">{creator ? `With ${creator.name}` : 'No creator in the photo'}</span>
+            <button type="button" className="sx-lnk" aria-expanded={casting} onClick={() => { setCasting(v => !v); setPicking(false) }}>{casting ? 'Done' : creator ? 'Change' : 'Add a creator'}</button>
+          </div>
+        ) : null}
+        {casting && (stage === 'idle' || stage === 'error') ? <div style={{ margin: '10px -16px 0' }}><CreatorPicker ctx={ctx} value={card.creatorId} none="Nobody" onPick={c => ctx.update({ creatorId: c?.id, typed: true })} /></div> : null}
+        {picking && (stage === 'idle' || stage === 'error') ? <div style={{ margin: '10px -16px 0' }}><ProductPicker card={card} ctx={ctx} onPick={patch => ctx.update({ ...patch, typed: true })} /></div> : null}
       </div>
       {stage === 'idle' || stage === 'error' ? (
         <div className="sx-cf">

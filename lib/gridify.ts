@@ -103,7 +103,7 @@ export function isSensitivityFlag(err: unknown): boolean {
 export async function attachProductReference(
   gridBuf: Buffer,
   productBuf: Buffer,
-  extraProductBuf?: Buffer,     // second photo of the same product (contents…)
+  extraBufs: Buffer[] = [],     // a second photo of it, or the other products in the ad
 ): Promise<Buffer> {
   const gridMeta = await sharp(gridBuf).metadata()
   const gW = gridMeta.width ?? 720
@@ -116,9 +116,9 @@ export async function attachProductReference(
   const canvasH = gH
 
   // Fit the product photo(s) inside the product panel, keeping aspect and
-  // padding with white. With a second photo the panel splits vertically:
-  // package on top, contents below.
-  const slotH = extraProductBuf ? Math.floor(prodPanelH / 2) : prodPanelH
+  // padding with white. With several photos the panel splits vertically,
+  // main product on top.
+  const slotH = Math.floor(prodPanelH / (1 + extraBufs.length))
   const fitOne = (buf: Buffer) => sharp(buf)
     .resize(prodPanelW, slotH, {
       fit: 'contain',
@@ -127,8 +127,7 @@ export async function attachProductReference(
     })
     .png()
     .toBuffer()
-  const productFitted = await fitOne(productBuf)
-  const extraFitted = extraProductBuf ? await fitOne(extraProductBuf) : null
+  const fitted = await Promise.all([productBuf, ...extraBufs].map(fitOne))
 
   return sharp({
     create: {
@@ -140,8 +139,7 @@ export async function attachProductReference(
   })
     .composite([
       { input: gridBuf, left: 0, top: 0 },
-      { input: productFitted, left: gW, top: 0 },
-      ...(extraFitted ? [{ input: extraFitted, left: gW, top: slotH }] : []),
+      ...fitted.map((input, i) => ({ input, left: gW, top: slotH * i })),
     ])
     .png()
     .toBuffer()

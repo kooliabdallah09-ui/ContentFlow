@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
 import { SMART, FAST } from '@/lib/ai-models'
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit'
-import { CHAT_TOOLS, BRAND_FIELDS, type BrandField, type Card, type Question, type Beat, type ChatUsage, CREATOR_TRAITS, CHAT_FREE_PER_DAY, CHAT_MSG_CR } from '@/lib/sicnorp'
+import { CHAT_TOOLS, BRAND_FIELDS, type BrandField, type Card, type Question, type Beat, type ChatUsage, CREATOR_TRAITS, CHAT_FREE_PER_DAY, CHAT_MSG_CR, MAX_PRODUCTS } from '@/lib/sicnorp'
 import { chargeCredits, type Charge } from '@/lib/deduct-credits'
 import { isAdminEmail } from '@/lib/pov-access'
 import { cleanOnScreen, LOOKS, PLACES, SIZES } from '@/lib/on-screen-text'
@@ -44,6 +44,7 @@ CONVERSATION FIRST
 USE THE ACCOUNT, DON'T INTERROGATE
 - Never ask what the account already tells you: the product, what it is, the audience, the tone, which creators they have.
 - Product: use the chat's product; else their saved product that fits; pass its productId so its photo is used.
+- Several products in one ad or photo: when the user asks, or when the video they remake shows several items (an outfit haul, 3 t-shirts in a row) and they have that many saved, pass the first as productId and the others in moreProductIds (up to 3, only products with a photo). Give each one its own moment in the beats, named in the action. Never invent a product to fill a slot: with too few saved, say so.
 - Creator: if they have AI creators, pick the one that fits the audience and say why in a few words (pass creatorId). If none fits, say so and offer propose_creator (mention it's free if their first one is). Without a creator, describe the person in "creator".
 - Scene: use a saved scene when it fits (sceneId), otherwise describe one.
 - Ask choices (ask_choices) at most ONCE per chat, and only when there's a real fork you can't settle from the account. Usually you can: then just propose and say what you picked and why.
@@ -103,6 +104,7 @@ const TOOLS: Anthropic.Tool[] = [
         creatorId: { type: 'string', description: 'id of one of their AI creators, when one fits' },
         sceneId: { type: 'string', description: 'id of one of their saved scenes, when one fits' },
         productId: { type: 'string', description: 'id of their saved product, when it is the one' },
+        moreProductIds: { type: 'array', maxItems: 3, items: { type: 'string' }, description: 'ids of the other saved products shown in the same ad' },
         variant: { type: 'string', description: 'A, B or C when proposing several to test' },
         beats: {
           type: 'array', minItems: 2, maxItems: 5,
@@ -138,6 +140,8 @@ const TOOLS: Anthropic.Tool[] = [
       properties: {
         prompt: { type: 'string', description: 'The finished photo in one clear English paragraph: subject, setting, composition, light. Keep everything the user asked for.' },
         productId: { type: 'string', description: 'The saved product in the photo, so its real photo is used.' },
+        moreProductIds: { type: 'array', maxItems: 3, items: { type: 'string' }, description: 'Other saved products in the same photo.' },
+        creatorId: { type: 'string', description: 'One of their AI creators, only when a person should be in the photo. Write "the person" in the prompt: do not describe their looks.' },
         ratio: { type: 'string', enum: ['1:1', '4:5', '9:16', '16:9'] },
         count: { type: 'integer', minimum: 1, maximum: 4 },
       },
@@ -251,6 +255,15 @@ THE SPY (open on this account)
 const str = (v: unknown, max = 600) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 // Turn a tool call into a card, keeping only clean, bounded fields.
+// The products on a card. Ids must be this account's, and a product without a
+// photo can't be shown next to others.
+function pickProducts(input: { productId?: unknown; moreProductIds?: unknown }, ws: Workspace): { productId?: string; moreProductIds?: string[] } {
+  const main = ws.products.find(p => p.id === input.productId)
+  const more = [...new Set(Array.isArray(input.moreProductIds) ? input.moreProductIds : [])]
+    .map(id => ws.products.find(p => p.id === id)).filter(p => p?.photo && p.id !== main?.id).map(p => p!.id).slice(0, MAX_PRODUCTS - 1)
+  return { productId: main?.id, moreProductIds: more.length ? more : undefined }
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toCard(name: string, input: any, ws: Workspace): Card | null {
   switch (name) {
@@ -278,7 +291,7 @@ function toCard(name: string, input: any, ws: Workspace): Card | null {
         creator: creator ? creator.name : str(input.creator, 60) || 'Woman, 25-35',
         creatorId: creator?.id,
         sceneId: scene?.id,
-        productId: product?.id,
+        ...pickProducts(input, ws),
         variant: str(input.variant, 2).toUpperCase() || undefined,
         angle: str(input.angle, 60),
         scene: scene ? scene.name : str(input.scene, 120),
@@ -291,7 +304,7 @@ function toCard(name: string, input: any, ws: Workspace): Card | null {
       const ratio = ['1:1', '4:5', '9:16', '16:9'].includes(input.ratio) ? input.ratio : '1:1'
       const count = Math.min(4, Math.max(1, Number(input.count) || 2))
       const prompt = str(input.prompt, 1500)
-      return prompt ? { type: 'photos', prompt, productId: ws.products.find(p => p.id === input.productId)?.id, ratio, count } : null
+      return prompt ? { type: 'photos', prompt, ...pickProducts(input, ws), creatorId: ws.creators.find(c => c.id === input.creatorId)?.id, ratio, count } : null
     }
     case 'propose_clip': {
       const prompt = str(input.prompt, 1500)

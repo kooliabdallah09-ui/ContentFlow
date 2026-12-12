@@ -8,6 +8,7 @@ import { inferProductCategory } from '@/lib/multi-shot'
 import { getCampaignFormat } from '@/lib/campaign-formats'
 import { FAST } from '@/lib/ai-models'
 import { heroFrameCount, CHEAPEST_AD_CR, type UGCEngine } from '@/lib/ugc-pricing'
+import { loadAdProducts } from '@/lib/ad-products'
 import { reserveStartingFrames, type SpendSlot } from '@/lib/unpaid-renders'
 
 // Vercel Fluid Compute ceiling — Nano Banana Pro character generation
@@ -52,6 +53,7 @@ export async function POST(request: NextRequest) {
       influencerId,         // uuid of a user_influencers row — pull gallery refs
       influencerPhotoUrl,   // user explicitly chose this gallery photo as the identity ref
       sceneId,              // uuid of a user_scenes row — override the location with a stored scene
+      moreProductIds,       // other saved products shown in the same ad
       extraProductImages,   // additional photos of the SAME product (package + contents…)
       productPhotoAngles,   // parallel to [primary, ...extras] — angle labels so NB knows which UI screen each ref shows
       formatKey,            // campaign format key — drives shot-type-aware first frame
@@ -81,6 +83,8 @@ export async function POST(request: NextRequest) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           .map((r: any) => ({ base64: r.base64, mimeType: r.mimeType }))
       : []
+
+    const otherProducts = await loadAdProducts(supabase, userId, moreProductIds)
 
     // Resolve aspect for output dimensions.
     const { getAspect, frameQualityFor, frameSizeFor } = await import('@/lib/aspects')
@@ -363,6 +367,7 @@ ${directionBlock}
           identityRefs.length > 1 ? identityRefs.slice(1) : undefined,
           frameQuality,
           productCategory,
+          otherProducts,
         )
         return { base64: f.imageBase64, mimeType: f.mimeType }
       }

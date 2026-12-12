@@ -33,13 +33,15 @@ export function voiceTooLong(spoken: number | null, seconds: number): string | n
   return `This voice needs ${Math.ceil(spoken)} seconds to say the script, and the ad is ${seconds} seconds. Shorten the script or pick a longer ad. Nothing was charged.`
 }
 
-/** The video prompt, rewritten for references instead of a first frame. */
-export function voicePrompt(prompt: string, hasProduct: boolean): string {
+/** The video prompt, rewritten for references instead of a first frame.
+ *  `products` are the names of Image 2, 3... in order. */
+export function referencePrompt(prompt: string, products: string[], hasVoice: boolean): string {
+  const things = products.length === 1
+    ? '\nImage 2 is the product: keep its shape, colours, print and lettering exactly, at its true size.'
+    : products.map((name, i) => `\nImage ${i + 2} is the product "${name}".`).join('')
+      + (products.length ? '\nThese are different products. Each keeps its own shape, colours, print and lettering exactly, at its true size. Never mix them or turn one into another on screen: change between them with a cut.' : '')
   return `REFERENCES:
-Image 1 is the opening shot: keep the same person, face, hair, clothes, place, light and framing.${hasProduct ? '\nImage 2 is the product: keep its shape, colours, print and lettering exactly, at its true size.' : ''}
-Audio 1 is the recorded voice of the person on camera. They speak exactly the words of Audio 1, in its voice, pace and intonation, with their lips in sync with it. Nobody else speaks, and nothing is said after it ends.
+Image 1 is the opening shot: keep the same person, face, hair, ${products.length > 1 ? '' : 'clothes, '}place, light and framing.${things}${hasVoice ? '\nAudio 1 is the recorded voice of the person on camera. They speak exactly the words of Audio 1, in its voice, pace and intonation, with their lips in sync with it. Nobody else speaks, and nothing is said after it ends.' : ''}
 
-${prompt.replace(/the person in the first frame/gi, 'the person in Image 1').replace(/\b(the )?first frame\b/gi, 'Image 1').trim()}
-
-Audio: the voice from Audio 1, with quiet natural sounds of the place under it. No music, no subtitles.`
+${prompt.replace(/the person in the first frame/gi, 'the person in Image 1').replace(/\b(the )?first frame\b/gi, 'Image 1').trim()}${hasVoice ? '\n\nAudio: the voice from Audio 1, with quiet natural sounds of the place under it. No music, no subtitles.' : ''}`
 }

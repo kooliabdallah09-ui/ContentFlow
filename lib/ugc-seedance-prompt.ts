@@ -29,6 +29,8 @@ export interface BuildSeedancePromptInput {
   // Additional photos of the SAME product (package + contents, another
   // angle…). Passed as image_3..n.
   extraProductImages?: Array<{ base64: string; mimeType: string }>
+  // Other, DIFFERENT products in the same ad. Passed after the photos above.
+  otherProducts?: Array<{ name: string; base64: string; mimeType: string }>
   productName?: string
   productCategory?: string      // e.g. 'apparel', 'skincare' — informs how the product is used
 
@@ -161,7 +163,8 @@ export async function buildSeedanceUGCPrompt(input: BuildSeedancePromptInput): P
   }
 
   // image_3..n — additional photos of the SAME product (package + contents…)
-  for (const extra of input.extraProductImages ?? []) {
+  const others = input.otherProducts ?? []
+  for (const extra of [...(input.extraProductImages ?? []), ...others]) {
     parts.push({
       type: 'image',
       source: {
@@ -206,12 +209,18 @@ export async function buildSeedanceUGCPrompt(input: BuildSeedancePromptInput): P
     : (input.productBase64 ? `The product image (image_2) is the source of truth for its exact appearance.${productImagesNote}` : 'No product image was provided — build the ad around the character in a believable everyday moment.')
 
   const clampedDuration = Math.max(3, Math.min(60, Math.round(input.durationSeconds)))
+  const manyScenes = others.length + 1 > 3 || (others.length > 0 && clampedDuration <= 10) ? others.length + 1 : 0
   const beatBudget =
+    manyScenes ? `${Math.max(manyScenes, clampedDuration <= 10 ? 2 : 3)} scenes, one per product (this replaces the usual budget)` :
     clampedDuration <= 5  ? '1 scene, 0 cuts' :
     clampedDuration <= 10 ? '2 scenes' :
     clampedDuration <= 20 ? '3 scenes' :
     clampedDuration <= 40 ? '4-5 scenes' :
                             '5-7 scenes'
+  const firstOther = 2 + (input.productBase64 ? 1 : 0) + extraCount
+  const othersBlock = others.length
+    ? `\nSEVERAL PRODUCTS: this ad shows ${others.length + 1} DIFFERENT products: the main one above, and ${others.map((p, i) => `"${p.name}" (image_${firstOther + i})`).join(', ')}. Every one of them gets its own clear moment, in that order unless the script names them in another order. Call each by its name and describe its colours and print from its own photo, so they can't be confused. Change from one to the next with a hard cut (${/^(apparel|footwear|jewelry|eyewear)$/.test(input.productCategory ?? '') ? 'a new look: the same person now wears the next one, same place and light' : 'the same person now holds the next one'}): never let one turn into another on screen. Do not write image numbers for them.`
+    : ''
   const productCategoryLine = input.productCategory === 'apparel' || input.productCategory === 'footwear'
     ? '\nThis is wearable — the character MUST be wearing / trying on / adjusting the product for the majority of the clip. Focus on how it looks on the body, not on a table.'
     : ''
@@ -219,7 +228,7 @@ export async function buildSeedanceUGCPrompt(input: BuildSeedancePromptInput): P
   parts.push({
     type: 'text',
     text: `Attached: ${input.startsOnFrame ? 'the first frame' : 'the character grid'} (image_1)${input.productBase64 ? ' and the product photo (image_2)' : ''}.
-${productBlock}${productCategoryLine}${brandBlock}${directionBlock}${scriptBlock}
+${productBlock}${othersBlock}${productCategoryLine}${brandBlock}${directionBlock}${scriptBlock}
 
 TARGET DURATION: EXACTLY ${clampedDuration} seconds. STRICT — never go over, never leave time unused.
 Beat budget: ${beatBudget}. The last scene's end timestamp must equal ${String(Math.floor(clampedDuration / 60)).padStart(2, '0')}:${String(clampedDuration % 60).padStart(2, '0')}.

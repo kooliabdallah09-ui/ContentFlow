@@ -79,7 +79,9 @@ export async function POST(request: NextRequest) {
       try {
         const prodRes = await fetch(ctx.productRefUrl)
         if (prodRes.ok) {
-          gridBuf = await attachProductReference(gridBuf, Buffer.from(await prodRes.arrayBuffer()))
+          const others: string[] = Array.isArray(ctx.otherProductUrls) ? ctx.otherProductUrls : []
+          const extras = await Promise.all(others.map(async u => Buffer.from(await (await fetch(u)).arrayBuffer())))
+          gridBuf = await attachProductReference(gridBuf, Buffer.from(await prodRes.arrayBuffer()), extras)
         }
       } catch (err) {
         console.warn('[ugc/retry] product re-attach failed, grid-only:', err instanceof Error ? err.message : err)

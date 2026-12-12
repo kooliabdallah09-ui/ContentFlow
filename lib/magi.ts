@@ -36,8 +36,8 @@ export async function submitMagiJob(params: {
   durationSeconds: number
   aspectRatio?: '9:16' | '16:9' | '1:1' | '3:4' | '4:3'
   startImageUrl?: string
-  /** A recorded voice to speak and lip-sync. Sand allows no first frame next to it:
-   *  send the pictures as imageUrls instead of startImageUrl. */
+  /** A recorded voice to speak and lip-sync. Sand allows no first frame next to a
+   *  voice or several pictures: send those as imageUrls instead of startImageUrl. */
   voiceUrl?: string
   imageUrls?: string[]
   enableAudio?: boolean
@@ -48,9 +48,9 @@ export async function submitMagiJob(params: {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const content: any[] = [{ type: 'text', text: params.prompt.slice(0, 15_000) }]
-  if (params.voiceUrl) {
+  if (params.voiceUrl || params.imageUrls?.length) {
     for (const url of params.imageUrls ?? []) content.push({ type: 'image_url', role: 'reference_image', image_url: { url } })
-    content.push({ type: 'audio_url', role: 'reference_audio', audio_url: { url: params.voiceUrl } })
+    if (params.voiceUrl) content.push({ type: 'audio_url', role: 'reference_audio', audio_url: { url: params.voiceUrl } })
   } else if (params.startImageUrl) {
     content.push({ type: 'image_url', role: 'first_frame', image_url: { url: params.startImageUrl } })
   }

@@ -23,7 +23,8 @@ import {
 } from '@/lib/tiers'
 import { extractSpokenLines } from '@/lib/ugc-script'
 import { spokenLines } from '@/lib/spoken-lines'
-import { isActorVoice, mp3Seconds, voicePrompt, voiceTooLong } from '@/lib/actor-voice'
+import { loadAdProducts } from '@/lib/ad-products'
+import { isActorVoice, mp3Seconds, referencePrompt, voiceTooLong } from '@/lib/actor-voice'
 import { cleanOnScreen } from '@/lib/on-screen-text'
 
 export const maxDuration = 300
@@ -67,6 +68,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       resolution: resolutionRaw,
       engine: engineRaw,
       extraProductImages,
+      moreProductIds,
       voiceId: voiceIdRaw,
     } = body as Record<string, unknown>
     const extraProductRefs: Array<{ base64: string; mimeType: string }> = Array.isArray(extraProductImages)
@@ -115,6 +117,8 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     if (!script || typeof script !== 'string') {
       return NextResponse.json({ error: 'Missing script' }, { status: 400 })
     }
+
+    const otherProducts = await loadAdProducts(supabase, userId, moreProductIds)
 
     const { getLanguage } = await import('@/lib/languages')
     const language = getLanguage(typeof languageRaw === 'string' ? languageRaw : undefined)
@@ -218,6 +222,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
             safeProductName,
             aspect.nanoBananaRatio,
             productCategoryForPrompt,
+            otherProducts,
           )
           // Resize + JPEG for a smaller upload footprint (Seedance doesn't need PNG here).
           const refinedBuf = await sharp(Buffer.from(refined.imageBase64, 'base64'))
@@ -258,12 +263,16 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     // on the grid canvas). Seedance sees it as reference-image context; the
     // prompt never mentions it, but the model uses it for packaging fidelity
     // and — for wearables — to know what to put on the character.
+    const withProducts = async (grid: Buffer): Promise<Buffer> => {
+      if (typeof productImageBase64 !== 'string' || productImageBase64.length <= 100) return grid
+      // Other products come first: a second photo of the main one matters less.
+      const extras = otherProducts.length ? otherProducts : extraProductRefs.slice(0, 1)
+      return attachProductReference(grid, Buffer.from(productImageBase64, 'base64'), extras.map(p => Buffer.from(p.base64, 'base64')))
+    }
     let currentGridBuf = initialGrid.buf
     if (typeof productImageBase64 === 'string' && productImageBase64.length > 100) {
       try {
-        const prodBuf = Buffer.from(productImageBase64, 'base64')
-        const extraBuf = extraProductRefs[0] ? Buffer.from(extraProductRefs[0].base64, 'base64') : undefined
-        currentGridBuf = await attachProductReference(currentGridBuf, prodBuf, extraBuf)
+        currentGridBuf = await withProducts(currentGridBuf)
       } catch (err) {
         console.warn('[ugc/animate] attachProductReference failed, using grid-only:', err instanceof Error ? err.message : err)
       }
@@ -305,6 +314,15 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         console.warn('[ugc/animate] product ref upload failed:', err instanceof Error ? err.message : err)
       }
     }
+
+    // The other products too. MAGI-2 gets them as references, so one that can't
+    // be stored stops the ad (and refunds it) instead of going missing.
+    const otherProductUrls = await Promise.all(otherProducts.map(async (p, i) => {
+      const file = `hero-frames/${userId}-${Date.now()}-product${i + 2}.jpg`
+      const { error } = await supabase.storage.from('ugc-assets').upload(file, Buffer.from(p.base64, 'base64'), { contentType: p.mimeType, upsert: false })
+      if (error) throw new Error(`Product photo upload failed: ${error.message}`)
+      return supabase.storage.from('ugc-assets').getPublicUrl(file).data.publicUrl
+    }))
 
     // Build the Seedance prompt once (grid + product + user direction).
 
@@ -356,6 +374,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       durationSeconds: duration,
       brandContext,
       extraProductImages: extraProductRefs.length ? extraProductRefs : undefined,
+      otherProducts,
     })
 
     // Seedance submission with sensitivity retry across the grid ladder.
@@ -367,15 +386,19 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       // No sensitivity ladder: Sand's create call isn't idempotent, so a
       // failure is surfaced (and refunded below) rather than resubmitted.
       const ratio = aspect.nanoBananaRatio
+      // A voice or several products can't go with a first frame: send everything
+      // as references then.
+      const asReferences = !!voiceUrl || otherProducts.length > 0
+      const refNames = [...(productRefUrl ? [safeProductName] : []), ...otherProducts.map(p => p.name)]
       primary = await submitMagiJob({
-        prompt: voiceUrl ? voicePrompt(seedancePrompt, !!productRefUrl) : seedancePrompt,
+        prompt: asReferences ? referencePrompt(seedancePrompt, refNames, !!voiceUrl) : seedancePrompt,
         durationSeconds: Math.min(30, Math.max(4, Number(duration) || 10)),
         aspectRatio: ratio === '9:16' || ratio === '16:9' || ratio === '1:1' || ratio === '3:4' ? ratio : '9:16',
         // The clean frame, not the grid: the grid is a Seedance-only face-scan
         // workaround, and MAGI uses this image as the literal first frame.
-        startImageUrl: voiceUrl ? undefined : animateStartUrl,
+        startImageUrl: asReferences ? undefined : animateStartUrl,
         voiceUrl,
-        imageUrls: voiceUrl ? [animateStartUrl, ...(productRefUrl ? [productRefUrl] : [])] : undefined,
+        imageUrls: asReferences ? [animateStartUrl, ...(productRefUrl ? [productRefUrl] : []), ...otherProductUrls] : undefined,
         enableAudio: true,
         safetyId: createHash('sha256').update(String(userId)).digest('hex').slice(0, 32),
       })
@@ -417,7 +440,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
           sensitivityRetries.push({ attempt: i + 1, error: err instanceof Error ? err.message : 'unknown' })
           // Regridify with the next parameter set and re-upload.
           const nextParams = GRID_RETRIES[i + 1]
-          currentGridBuf = await gridify(anchorSourceBuf, nextParams)
+          currentGridBuf = await withProducts(await gridify(anchorSourceBuf, nextParams))
           currentGridParams = nextParams
           currentGridUrl = await uploadGrid(currentGridBuf)
         }
@@ -473,6 +496,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       retryContext: {
         anchorFrameUrl: animateStartUrl,
         productRefUrl,
+        otherProductUrls: otherProductUrls.length ? otherProductUrls : undefined,
         prompt: seedancePrompt,
         resolution,
         engine,
@@ -495,6 +519,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       metadata: {
         ugcType,
         productName: safeProductName,
+        otherProducts: otherProducts.length ? otherProducts.map(p => p.name) : undefined,
         productDescription: safeProductDescription,
         benefits,
         callToAction,
