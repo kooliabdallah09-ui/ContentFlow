@@ -5,6 +5,7 @@
 // the preview shows the video next to its actions.
 
 import { useEffect, useState } from 'react'
+import { RENDERS_CHANGED } from '@/lib/useRenderWatcher'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/auth'
@@ -138,9 +139,10 @@ export default function LibraryPage() {
     }
   }
 
-  const fetchLibrary = async () => {
+  // `quiet` refreshes in place, without blanking the page.
+  const fetchLibrary = async (quiet = false) => {
     try {
-      setLoading(true)
+      if (!quiet) setLoading(true)
       const supabase = getSupabase()
       if (!supabase) { setLoading(false); return }
 
@@ -191,6 +193,10 @@ export default function LibraryPage() {
         fetchLibrary()
       }
     })()
+    // A render finished while the page is open (see useRenderWatcher).
+    const refresh = () => { void fetchLibrary(true) }
+    window.addEventListener(RENDERS_CHANGED, refresh)
+    return () => window.removeEventListener(RENDERS_CHANGED, refresh)
   }, [])
 
   useEffect(() => {

@@ -17,6 +17,9 @@ import { showSuccess, showError } from '@/lib/notifications'
 
 const POLL_MS = 20_000
 
+/** Fired on window when a render finishes or fails, so open pages can refresh. */
+export const RENDERS_CHANGED = 'imalaya:renders-changed'
+
 interface Render {
   id: string
   status: string
@@ -80,9 +83,11 @@ export function useRenderWatcher(): { running: number } {
 
         // Skip the first poll — on a fresh page load everything looks "new",
         // and replaying old results as notifications would be noise.
+        let changed = false
         if (before) {
           for (const r of renders) {
             if (before.get(r.id) !== 'generating' || r.status === 'generating') continue
+            changed = true
             if (r.status === 'completed') {
               showSuccess('Your ad is ready', `${r.productName} finished rendering — it's in your Library.`)
               notify('Your ad is ready', `${r.productName} finished rendering.`)
@@ -94,6 +99,7 @@ export function useRenderWatcher(): { running: number } {
           }
         }
 
+        if (changed) window.dispatchEvent(new Event(RENDERS_CHANGED))
         previous.current = current
         const n = renders.filter(r => r.status === 'generating').length
         setRunning(n)
