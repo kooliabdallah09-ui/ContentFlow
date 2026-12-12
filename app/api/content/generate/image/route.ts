@@ -1,3 +1,4 @@
+import { loadCreatorRef, SHEET_NOTE } from '@/lib/creator-refs'
 import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { loadAdProducts } from '@/lib/ad-products'
@@ -194,12 +195,8 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         .select('appearance_prompt, portrait_url, character_sheet_url')
         .eq('id', influencerId).eq('user_id', userId).maybeSingle()
       if (inf) {
-        for (const u of [inf.character_sheet_url, inf.portrait_url]) {
-          if (typeof u === 'string' && u.startsWith('http')) {
-            const ref = await fetchRef(u)
-            if (ref) { featureRefs.push(ref); identityCount++ }
-          }
-        }
+        const ref = await loadCreatorRef(inf)
+        if (ref) { featureRefs.push(ref); identityCount++; promptPrefix += `${SHEET_NOTE}\n\n` }
         // IDENTITY LOCK — the scene direction below is the primary subject.
         // The influencer is an OPTIONAL identity to apply IF the scene features
         // a human, and only if the scene's described subject (gender, age,

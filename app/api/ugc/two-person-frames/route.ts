@@ -1,3 +1,4 @@
+import { loadCreatorRef, SHEET_NOTE } from '@/lib/creator-refs'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import sharp from 'sharp'
@@ -81,28 +82,11 @@ export async function POST(request: NextRequest) {
       description: string
       refs: Array<{ base64: string; mimeType: string }>
     }> {
-      const [{ data: inf }, { data: pics }] = await Promise.all([
-        supabase.from('user_influencers')
-          .select('name, handle, niche, portrait_url, character_sheet_url')
-          .eq('id', infId).eq('user_id', userId).maybeSingle(),
-        supabase.from('user_influencer_photos').select('image_url')
-          .eq('influencer_id', infId).eq('user_id', userId)
-          .order('created_at', { ascending: false }).limit(2),
-      ])
-      const urls: string[] = []
-      if (inf?.character_sheet_url) urls.push(inf.character_sheet_url)
-      if (inf?.portrait_url) urls.push(inf.portrait_url)
-      for (const p of pics ?? []) urls.push(p.image_url)
-      const refs = (await Promise.all(urls.slice(0, 3).map(async url => {
-        try {
-          const r = await fetch(url)
-          if (!r.ok) return null
-          return {
-            base64: Buffer.from(await r.arrayBuffer()).toString('base64'),
-            mimeType: r.headers.get('content-type') || 'image/png',
-          }
-        } catch { return null }
-      }))).filter((x): x is { base64: string; mimeType: string } => !!x)
+      const { data: inf } = await supabase.from('user_influencers')
+        .select('name, handle, niche, portrait_url, character_sheet_url')
+        .eq('id', infId).eq('user_id', userId).maybeSingle()
+      const ref = await loadCreatorRef(inf)
+      const refs = ref ? [ref] : []
       const bits: string[] = []
       if (inf?.name) bits.push(inf.name as string)
       if (inf?.niche) bits.push(`niche: ${inf.niche as string}`)
@@ -207,7 +191,7 @@ export async function POST(request: NextRequest) {
         style: 'realistic',
         ratio: aspect.nanoBananaRatio === '1:1' ? '1:1' : aspect.nanoBananaRatio === '16:9' ? '16:9' : '9:16',
         referenceImages: refStack,
-        referenceHint,
+        referenceHint: `${referenceHint} ${SHEET_NOTE}`,
       })
       return { base64: f.imageBase64, mimeType: f.mimeType }
     }

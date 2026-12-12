@@ -10,6 +10,7 @@
 //   2. Nano Banana renders each concept with the product's reference
 //      angles as fidelity anchors.
 
+import { loadCreatorRef, SHEET_NOTE } from '@/lib/creator-refs'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
@@ -154,25 +155,9 @@ async function handlePOST(credit: CreditHolder, request: NextRequest, { params }
         .map(r => ({ name: r.name, appearance_prompt: r.appearance_prompt, portrait_url: r.portrait_url, character_sheet_url: r.character_sheet_url }))
       if (influencersDetail.length) {
         influencer = influencersDetail[0]
-        // For each influencer we send BOTH the character sheet (multi-view
-        // reference) and the portrait so NB Pro has the strongest identity
-        // anchor. Cap total identity images at 6 so we don't overrun NB's
-        // reference budget when 3-4 influencers are selected.
-        const refUrls: string[] = []
-        for (const d of influencersDetail) {
-          if (typeof d.character_sheet_url === 'string' && d.character_sheet_url.startsWith('http')) refUrls.push(d.character_sheet_url)
-          if (typeof d.portrait_url === 'string' && d.portrait_url.startsWith('http')) refUrls.push(d.portrait_url)
-        }
-        identityRefs = (await Promise.all(refUrls.slice(0, 6).map(async url => {
-          try {
-            const r = await fetch(url)
-            if (!r.ok) return null
-            return {
-              base64: Buffer.from(await r.arrayBuffer()).toString('base64'),
-              mimeType: r.headers.get('content-type') || 'image/png',
-            }
-          } catch { return null }
-        }))).filter((x): x is { base64: string; mimeType: string } => !!x)
+        // One picture per person, in order: their character sheet.
+        identityRefs = (await Promise.all(influencersDetail.map(loadCreatorRef)))
+          .filter((x): x is { base64: string; mimeType: string } => !!x)
       }
     }
 
@@ -473,7 +458,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest, { params }
       if (influencersDetail.length) {
         const start = idx + 1
         const end = idx + identityRefs.length
-        hintParts.push(`Image${identityRefs.length > 1 ? 's' : ''} ${start}${end > start ? `–${end}` : ''}: ${influencersDetail.length === 1 ? 'PERSON' : `${influencersDetail.length} PEOPLE`} — the model${influencersDetail.length > 1 ? 's who all appear together in the same frame' : ' who appears in the ad'}. Render ${influencersDetail.length > 1 ? 'every face' : 'their face'} fully visible, matching the reference${influencersDetail.length > 1 ? 's' : ''}; never crop a head or let the product cover a face.`)
+        hintParts.push(`Image${identityRefs.length > 1 ? 's' : ''} ${start}${end > start ? `–${end}` : ''}: ${influencersDetail.length === 1 ? 'PERSON' : `${influencersDetail.length} PEOPLE`} — the model${influencersDetail.length > 1 ? 's who all appear together in the same frame' : ' who appears in the ad'}. Render ${influencersDetail.length > 1 ? 'every face' : 'their face'} fully visible, matching the reference${influencersDetail.length > 1 ? 's' : ''}; never crop a head or let the product cover a face. ${SHEET_NOTE}`)
         idx = end
       }
       const productStart = idx + 1

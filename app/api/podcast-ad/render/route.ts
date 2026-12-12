@@ -1,3 +1,4 @@
+import { creatorRefUrl } from '@/lib/creator-refs'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { submitSeedanceJob } from '@/lib/seedance'
@@ -73,7 +74,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     const expert: PodcastCharacter = { role: 'expert', name: expertRow.name, appearanceLine: expertRow.appearance_prompt.slice(0, 400) }
 
     // Reference images for Seedance — anchor frame first (if chosen), then
-    // scene anchor, character sheet + portrait per person. Cap the list to
+    // scene anchor, one character sheet per person. Cap the list to
     // prevent overrunning the reference budget.
     const refUrls: string[] = []
     if (selectedFrameUrl) refUrls.push(selectedFrameUrl)   // anchor frame first
@@ -88,10 +89,10 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         if (sceneRow?.hero_image_url) refUrls.push(sceneRow.hero_image_url)
       } catch { /* best-effort */ }
     }
-    if (hostRow.character_sheet_url) refUrls.push(hostRow.character_sheet_url)
-    if (hostRow.portrait_url) refUrls.push(hostRow.portrait_url)
-    if (expertRow.character_sheet_url) refUrls.push(expertRow.character_sheet_url)
-    if (expertRow.portrait_url) refUrls.push(expertRow.portrait_url)
+    for (const row of [hostRow, expertRow]) {
+      const url = creatorRefUrl(row)
+      if (url) refUrls.push(url)
+    }
 
     // Cost — Seedance per-second at chosen resolution × sum of shot durations.
     const totalSeconds = Object.values(PODCAST_SHOT_DURATIONS).reduce((a, b) => a + b, 0)

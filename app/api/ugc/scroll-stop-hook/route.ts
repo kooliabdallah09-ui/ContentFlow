@@ -21,6 +21,7 @@
 //   7. Deduct SCROLL_STOP_HOOK_COST_CR credits.
 //   8. Return { jobId, frameUrl } for the client to poll via video-status.
 
+import { loadCreatorRef, SHEET_NOTE } from '@/lib/creator-refs'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import sharp from 'sharp'
@@ -103,23 +104,10 @@ export async function POST(request: NextRequest) {
     let identityRefs: Array<{ base64: string; mimeType: string }> = []
     if (typeof influencerId === 'string' && influencerId.length > 0) {
       try {
-        const refUrls: string[] = []
-        const [{ data: inf }, { data: pics }] = await Promise.all([
-          supabase.from('user_influencers').select('portrait_url, character_sheet_url').eq('id', influencerId).eq('user_id', userId).maybeSingle(),
-          supabase.from('user_influencer_photos').select('image_url').eq('influencer_id', influencerId).eq('user_id', userId)
-            .order('created_at', { ascending: false }).limit(2),
-        ])
-        if (inf?.character_sheet_url) refUrls.push(inf.character_sheet_url)
-        if (inf?.portrait_url) refUrls.push(inf.portrait_url)
-        for (const p of pics ?? []) refUrls.push(p.image_url)
-        identityRefs = (await Promise.all(refUrls.slice(0, 3).map(async url => {
-          const r = await fetch(url)
-          if (!r.ok) return null
-          return {
-            base64: Buffer.from(await r.arrayBuffer()).toString('base64'),
-            mimeType: r.headers.get('content-type') || 'image/png',
-          }
-        }))).filter((x): x is { base64: string; mimeType: string } => !!x)
+        const { data: inf } = await supabase.from('user_influencers').select('portrait_url, character_sheet_url')
+          .eq('id', influencerId).eq('user_id', userId).maybeSingle()
+        const ref = await loadCreatorRef(inf)
+        if (ref) identityRefs = [ref]
       } catch (err) {
         console.warn('[scroll-stop-hook] identity refs load failed:', err instanceof Error ? err.message : err)
       }
@@ -160,7 +148,7 @@ export async function POST(request: NextRequest) {
 
     // ── Build the frame prompt from the hook definition. ────────────
     const identityBlock = identityRefs.length
-      ? 'The person in the reference photos IS the exact character in this shot. Preserve their face, hair, skin tone, and identity precisely — do NOT redesign or restyle.'
+      ? 'The person in the reference photos IS the exact character in this shot. Preserve their face, hair, skin tone, and identity precisely — do NOT redesign or restyle. ' + SHEET_NOTE
       : 'Photorealistic single-subject shot.'
     const framePrompt = `${hook.frame}
 

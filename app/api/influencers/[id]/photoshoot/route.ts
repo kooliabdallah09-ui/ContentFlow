@@ -4,6 +4,7 @@
 // the canonical portrait as the identity reference. Each photo costs
 // PHOTOSHOOT_CR_PER_IMAGE. Up to 4 per call, generated in parallel.
 
+import { creatorRefUrl, loadCreatorRef, SHEET_NOTE } from '@/lib/creator-refs'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
@@ -129,14 +130,13 @@ async function handlePOST(credit: CreditHolder, request: NextRequest, { params }
     //      real photos here prevents cumulative AI drift over time.
     //   2. Multi-angle character sheet — the AI turnaround, useful for
     //      body/wardrobe consistency even if faces have drifted slightly.
-    //   3. Portrait — face close-up backup.
+    //      The portrait is only used when there is no sheet.
     const originalRefs: string[] = Array.isArray(influencer.reference_urls)
       ? (influencer.reference_urls as string[]).filter(u => typeof u === 'string' && u.startsWith('http')).slice(0, 3)
       : []
     const refUrls = [
       ...originalRefs,
-      influencer.character_sheet_url,
-      influencer.portrait_url,
+      creatorRefUrl(influencer),
     ].filter((u): u is string => typeof u === 'string' && u.startsWith('http'))
     const identityRefs = (await Promise.all(refUrls.map(async url => {
       try {
@@ -150,8 +150,8 @@ async function handlePOST(credit: CreditHolder, request: NextRequest, { params }
     }))).filter((x): x is { base64: string; mimeType: string } => !!x)
     if (!identityRefs.length) throw new Error('Could not load identity references')
 
-    // Guest influencer identity refs — one image per guest (portrait preferred,
-    // character sheet as fallback) so we don't blow the NB reference budget.
+    // Guest influencer identity refs — one image per guest (character sheet,
+    // portrait as fallback) so we don't blow the NB reference budget.
     let guestDetails: Array<{ name: string; appearance_prompt: string; ref: { base64: string; mimeType: string } }> = []
     if (guestInfluencerIds.length) {
       const { data: gs } = await supabase
@@ -162,18 +162,8 @@ async function handlePOST(credit: CreditHolder, request: NextRequest, { params }
       const byId = new Map((gs ?? []).map(r => [String(r.id), r]))
       const ordered = guestInfluencerIds.map(gid => byId.get(gid)).filter((x): x is { id: string; name: string; appearance_prompt: string; portrait_url: string; character_sheet_url: string | null } => !!x)
       const loaded = await Promise.all(ordered.map(async g => {
-        const url = g.portrait_url && g.portrait_url.startsWith('http') ? g.portrait_url
-          : (g.character_sheet_url && g.character_sheet_url.startsWith('http') ? g.character_sheet_url : null)
-        if (!url) return null
-        try {
-          const r = await fetch(url)
-          if (!r.ok) return null
-          return {
-            name: g.name,
-            appearance_prompt: g.appearance_prompt,
-            ref: { base64: Buffer.from(await r.arrayBuffer()).toString('base64'), mimeType: r.headers.get('content-type') || 'image/png' },
-          }
-        } catch { return null }
+        const ref = await loadCreatorRef(g)
+        return ref && { name: g.name, appearance_prompt: g.appearance_prompt, ref }
       }))
       guestDetails = loaded.filter((x): x is { name: string; appearance_prompt: string; ref: { base64: string; mimeType: string } } => !!x)
     }
@@ -221,7 +211,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest, { params }
     // controls) on top of the image. Describe the photographic QUALITIES
     // instead, and explicitly forbid interface elements.
     let refDescription = influencer.character_sheet_url
-      ? 'The attached references show this exact character: a multi-angle turnaround sheet (full-body + head from every angle) and a face close-up. Every generated photo must be THIS person'
+      ? 'The attached references show this exact character: a multi-angle turnaround sheet (full body, back, face close-up). Every generated photo must be THIS person'
       : 'The person in the attached reference image IS this exact character'
     if (sceneRefs.length) {
       refDescription += `. The LAST ${sceneRefs.length} attached image${sceneRefs.length > 1 ? 's are' : ' is'} NOT the person — ${sceneRefs.length > 1 ? 'they show' : 'it shows'} a scene, outfit, or object the photo must incorporate faithfully (exact clothing/product/location as pictured)`
@@ -270,7 +260,7 @@ ${productLine}${guestLine}
 WHO — extract ONLY identity from the description below (face, hair, skin, build, features). IGNORE any location, background, environment, time of day, or lighting mentioned here — those describe how the reference portrait was originally shot and DO NOT belong in this photo. The SCENE above is the entire environment:
 ${influencer.appearance_prompt}
 
-${refDescription} — preserve their face, hair, skin tone, and identity precisely.${guestDetails.length ? ` The co-star identity reference${guestDetails.length > 1 ? 's are' : ' is'} the next ${guestDetails.length} attached image${guestDetails.length > 1 ? 's' : ''} — match each co-star's face to their reference exactly, all faces fully visible.` : ''}
+${refDescription} — preserve their face, hair, skin tone, and identity precisely. ${SHEET_NOTE}${guestDetails.length ? ` The co-star identity reference${guestDetails.length > 1 ? 's are' : ' is'} the next ${guestDetails.length} attached image${guestDetails.length > 1 ? 's' : ''} — match each co-star's face to their reference exactly, all faces fully visible.` : ''}
 
 ${performanceClause}
 
@@ -289,11 +279,11 @@ The output is the photograph itself, full-bleed. Absolutely NO camera interface 
 
     // NB2 handles few reference images — with the full set (12-panel sheet
     // + portrait + product angles) it ignored the product entirely. On NB2,
-    // slim to portrait + first product angle. Pro keeps everything.
+    // slim to the sheet + first product angle. Pro keeps everything.
     let effIdentityRefs = identityRefs
     let effProductRefs = productRefs
     if (model === 'nb2' && productRefs.length) {
-      effIdentityRefs = identityRefs.slice(-1)   // portrait (last pushed) over the sheet
+      effIdentityRefs = identityRefs.slice(-1)   // the sheet (last pushed)
       effProductRefs = productRefs.slice(0, 1)
     }
 

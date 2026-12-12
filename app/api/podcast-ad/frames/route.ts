@@ -1,3 +1,4 @@
+import { loadCreatorRef, SHEET_NOTE } from '@/lib/creator-refs'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest) {
     // Load both influencer rows.
     const { data: infs } = await supabase
       .from('user_influencers')
-      .select('id, name, portrait_url, appearance_prompt')
+      .select('id, name, portrait_url, character_sheet_url, appearance_prompt')
       .in('id', [hostInfluencerId, expertInfluencerId])
       .eq('user_id', userId)
 
@@ -108,19 +109,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Both influencers must exist in your library' }, { status: 404 })
     }
 
-    // Fetch portrait images and convert to base64.
-    async function fetchBase64(url: string): Promise<{ base64: string; mimeType: string }> {
-      const res = await fetch(url)
-      if (!res.ok) throw new Error(`Failed to fetch portrait: ${res.status}`)
-      const mimeType = res.headers.get('content-type') || 'image/jpeg'
-      const base64 = Buffer.from(await res.arrayBuffer()).toString('base64')
-      return { base64, mimeType }
-    }
-
-    const [hostImg, expertImg] = await Promise.all([
-      fetchBase64(hostRow.portrait_url),
-      fetchBase64(expertRow.portrait_url),
-    ])
+    const [hostImg, expertImg] = await Promise.all([loadCreatorRef(hostRow), loadCreatorRef(expertRow)])
+    if (!hostImg || !expertImg) throw new Error('Could not load the creators\' pictures')
 
     // Load scene if provided.
     let scenePrompt: string | null = null
@@ -154,7 +144,7 @@ export async function POST(request: NextRequest) {
     if (sceneImageBase64) referenceImages.push({ base64: sceneImageBase64, mimeType: sceneImageMime })
     if (refImageBase64) referenceImages.push({ base64: refImageBase64, mimeType: refImageMime ?? 'image/jpeg' })
 
-    const prompts = getVariantPrompts(aspect ?? '9:16').map(p =>
+    const prompts = getVariantPrompts(aspect ?? '9:16').map(v => `${v}\n\n${SHEET_NOTE}`).map(p =>
       scenePrompt ? `${p}\n\nSCENE OVERRIDE — the podcast studio setting MUST match this environment: ${scenePrompt}. Architecture, materials, decor, palette and lighting come from this scene description (and the attached scene reference image if present). Adapt it to fit a premium podcast studio configuration.` : p
     )
 

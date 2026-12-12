@@ -1,3 +1,4 @@
+import { loadCreatorRef, SHEET_NOTE } from '@/lib/creator-refs'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
@@ -119,19 +120,8 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       .maybeSingle()
     if (inf) {
       influencer = inf
-      const refUrls = [inf.character_sheet_url, inf.portrait_url].filter(
-        (u): u is string => typeof u === 'string' && u.startsWith('http'),
-      )
-      influencerRefs = (await Promise.all(refUrls.map(async url => {
-        try {
-          const r = await fetch(url)
-          if (!r.ok) return null
-          return {
-            base64: Buffer.from(await r.arrayBuffer()).toString('base64'),
-            mimeType: r.headers.get('content-type') || 'image/png',
-          }
-        } catch { return null }
-      }))).filter((x): x is { base64: string; mimeType: string } => !!x)
+      const ref = await loadCreatorRef(inf)
+      influencerRefs = ref ? [ref] : []
     }
   }
   const illDesc: string = typeof illustrationDesc === 'string' ? illustrationDesc.trim() : ''
@@ -261,7 +251,7 @@ The slides array must have exactly ${safeSlideCount} objects.`
       ratio: (platform === 'tiktok' ? '9:16' : platform === 'linkedin' ? '1:1' : '4:5') as '9:16' | '1:1' | '4:5',
       referenceImages: allRefs.length ? allRefs : undefined,
       referenceHint: allRefs.length
-        ? `${influencerRefs.length ? `The FIRST ${influencerRefs.length} reference image(s) define this exact person — face, hair, skin tone, build ONLY; clothing may change per the prompt. ` : ''}${extraRefs.length ? 'The remaining image(s) show the EXACT product — preserve its packaging, label text, colours, shape and proportions perfectly; never redesign it. ' : ''}Apply the prompt as scene + framing around them.`
+        ? `${influencerRefs.length ? `The FIRST ${influencerRefs.length} reference image(s) define this exact person — face, hair, skin tone, build ONLY; clothing may change per the prompt. ${SHEET_NOTE} ` : ''}${extraRefs.length ? 'The remaining image(s) show the EXACT product — preserve its packaging, label text, colours, shape and proportions perfectly; never redesign it. ' : ''}Apply the prompt as scene + framing around them.`
         : undefined,
       referenceImageBase64: undefined,
       referenceImageMimeType: undefined,

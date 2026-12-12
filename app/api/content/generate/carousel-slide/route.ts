@@ -6,6 +6,7 @@
 // The main /carousel endpoint already returns each slide's imagePrompt, so the
 // client just echoes it back here — no Sonnet call needed on retry.
 
+import { loadCreatorRef, SHEET_NOTE } from '@/lib/creator-refs'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
@@ -95,11 +96,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       .eq('id', influencerId).eq('user_id', userId).maybeSingle()
     if (inf) {
       influencerAppearance = inf.appearance_prompt ?? ''
-      for (const u of [inf.character_sheet_url, inf.portrait_url]) {
-        if (typeof u === 'string' && u.startsWith('http')) {
-          const ref = await fetchRef(u); if (ref) influencerRefs.push(ref)
-        }
-      }
+      const ref = await loadCreatorRef(inf); if (ref) influencerRefs.push(ref)
     }
   }
 
@@ -136,7 +133,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     ratio: (platform === 'tiktok' ? '9:16' : platform === 'linkedin' ? '1:1' : '4:5') as '9:16' | '1:1' | '4:5',
     referenceImages: allRefs.length ? allRefs : undefined,
     referenceHint: allRefs.length
-      ? `${influencerRefs.length ? `The FIRST ${influencerRefs.length} reference image(s) define this exact person — face, hair, skin tone, build ONLY. ` : ''}${extraRefs.length ? 'The remaining image(s) show the EXACT product — preserve packaging, label text, colours, shape, and proportions perfectly; never redesign. ' : ''}Apply the prompt as scene + framing around them.`
+      ? `${influencerRefs.length ? `The FIRST ${influencerRefs.length} reference image(s) define this exact person — face, hair, skin tone, build ONLY. ${SHEET_NOTE} ` : ''}${extraRefs.length ? 'The remaining image(s) show the EXACT product — preserve packaging, label text, colours, shape, and proportions perfectly; never redesign. ' : ''}Apply the prompt as scene + framing around them.`
       : undefined,
     referenceImageBase64: undefined,
     referenceImageMimeType: undefined,
