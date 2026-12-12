@@ -14,7 +14,7 @@
 // anyone is watching. Webhooks would cut the latency, but this has to exist
 // regardless as the backstop for missed deliveries — so it comes first.
 
-import { getMagiStatus } from '@/lib/magi'
+import { getMagiStatus, isMagiEnabled } from '@/lib/magi'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { getSeedanceStatus } from '@/lib/seedance'
 import { getStitchStatus } from '@/lib/shotstack'
@@ -212,6 +212,10 @@ export async function reconcileRenders(limit = 40, userId?: string): Promise<Rec
   }
 
   for (const row of (rows ?? []) as PendingRow[]) {
+    // A server without the Sand key (local dev shares the live database) can't
+    // check MAGI-2 renders. Leave them alone: backing the row off here would
+    // keep hiding a finished video from the live site.
+    if (row.provider === 'magi' && !isMagiEnabled()) continue
     stats.scanned++
     const attempts = (row.poll_attempts ?? 0) + 1
     const ageMin = (Date.now() - new Date(row.created_at).getTime()) / 60_000
