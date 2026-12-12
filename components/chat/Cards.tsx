@@ -280,7 +280,8 @@ interface ActiveRes { renders?: { id: string; status: string; videoUrl?: string 
 function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: CardCtx }) {
   const stage = card.stage ?? 'idle'
   const magiOk = useMagiAccess()
-  const engine: AdEngine = card.engine === 'magi-2' && magiOk ? 'magi-2' : 'seedance-2'
+  const ps2 = card.look === 'ps2' && magiOk   // the PS2 video needs MAGI-2's references
+  const engine: AdEngine = (ps2 || card.engine === 'magi-2') && magiOk ? 'magi-2' : 'seedance-2'
   const cost = ugcPackageCost(card.duration, AD_RES, engine)
   const beatsRef = useRef<HTMLUListElement>(null)
   const [busy, setBusy] = useState(false)
@@ -317,7 +318,7 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
   // Until a frame is animated, the cast and products can change; frames already
   // made show the old choice, so they go.
   const editable = stage === 'idle' || stage === 'error' || (stage === 'pick' && !busy)
-  const redoFrames = stage === 'pick' ? { stage: 'idle' as const, frames: undefined, picked: undefined, error: undefined } : {}
+  const redoFrames = stage === 'pick' ? { stage: 'idle' as const, frames: undefined, picked: undefined, sheetUrl: undefined, error: undefined } : {}
   const setCreator = (c?: WsCreator) => {
     if (c?.id === card.creatorId) return
     // The actions may name the old creator.
@@ -348,10 +349,10 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
 
   async function makeFrames() {
     const beats = readBeats()
-    ctx.update({ beats, stage: 'frames', error: undefined, frames: undefined, picked: undefined })
+    ctx.update({ beats, stage: 'frames', error: undefined, frames: undefined, picked: undefined, sheetUrl: undefined })
     setBusy(true)
     try {
-      const data = await api<{ frames?: unknown[] }>(ctx, '/api/ugc/hero-frames', {
+      const data = await api<{ frames?: unknown[]; sheetUrl?: string }>(ctx, '/api/ugc/hero-frames', {
         ...(await productBits()),
         influencerId: card.creatorId,
         sceneId: card.sceneId,
@@ -361,11 +362,13 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
         script: script(beats),
         resolution: AD_RES,
         engine,
+        ...(ps2 ? { look: 'ps2', scene: card.scene, persona: card.creatorId ? undefined : `${card.creator}, ${male ? 'a man' : 'a woman'}` } : {}),
       })
       const frames = (data.frames ?? []).map(f => typeof f === 'string' ? f : (f as { url?: string })?.url).filter((u): u is string => !!u)
       if (!frames.length) throw new Error('No frames came back. Nothing was charged; try again.')
-      ctx.update({ beats, stage: 'pick', frames })
-      if (frames.length === 1) void animate(frames[0], beats)
+      ctx.update({ beats, stage: 'pick', frames, sheetUrl: data.sheetUrl })
+      // One PS2 picture still waits for a click: the sheet has to be on the card first.
+      if (frames.length === 1 && !ps2) void animate(frames[0], beats)
     } catch (e) {
       ctx.update({ stage: 'error', error: e instanceof Error ? e.message : 'Frames failed' })
     } finally { setBusy(false) }
@@ -392,6 +395,7 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
         engine,
         voiceId: engine === 'magi-2' ? card.voiceId : undefined,
         onScreen: card.onScreen,
+        ...(ps2 ? { look: 'ps2', sheetUrl: card.sheetUrl, scene: card.scene } : {}),
       })
       ctx.refreshCredits()
       const url = data.components?.video?.videoUrl
@@ -442,8 +446,8 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
   const progress = { idle: 0, frames: 18, pick: 40, animating: 55, rendering: 78, done: 100, error: 0 }[stage]
   const mood = stage === 'done' ? 'happy' : stage === 'pick' ? 'idle' : 'work'
   const status = {
-    frames: ['Making your frames', 'Two starting frames, so you can pick the best one.'],
-    pick: ['Pick a frame', 'Choose the one that looks most real. Frames are free.'],
+    frames: ps2 ? ['Building your game scene', 'The character, the place, then two pictures with three shots each.'] : ['Making your frames', 'Two starting frames, so you can pick the best one.'],
+    pick: ps2 ? ['Pick a picture', 'The video cuts between its three shots. Pictures are free.'] : ['Pick a frame', 'Choose the one that looks most real. Frames are free.'],
     animating: ['Starting the video', 'Sending your frame and script.'],
     rendering: ['Animating and adding the voice', 'Usually about 2 to 4 minutes. You can keep chatting.'],
     done: ['All done', 'Script, frames, video.'],
@@ -520,9 +524,20 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
               </dd>
             </> : null}
             {magiOk ? <>
+              <dt className="sx-st" style={{ '--i': 3 } as React.CSSProperties}>Look</dt>
+              <dd className="sx-st sx-eng" style={{ '--i': 3 } as React.CSSProperties}>
+                {([undefined, 'ps2'] as const).map(l => (
+                  <button key={l ?? 'real'} type="button" className={(ps2 ? 'ps2' : undefined) === l ? 'on' : ''} aria-pressed={(ps2 ? 'ps2' : undefined) === l} disabled={!editable}
+                    onClick={() => { if ((ps2 ? 'ps2' : undefined) !== l) ctx.update({ ...redoFrames, beats: readBeats(), look: l }) }}>
+                    {l ? 'PS2 game' : 'Real life'}
+                  </button>
+                ))}
+              </dd>
+            </> : null}
+            {magiOk ? <>
               <dt className="sx-st" style={{ '--i': 3 } as React.CSSProperties}>Engine</dt>
               <dd className="sx-st sx-eng" style={{ '--i': 3 } as React.CSSProperties}>
-                {(['seedance-2', 'magi-2'] as const).map(e => (
+                {(ps2 ? ['magi-2'] as const : ['seedance-2', 'magi-2'] as const).map(e => (
                   <button key={e} type="button" className={engine === e ? 'on' : ''} disabled={running}
                     onClick={() => ctx.update({ engine: e })}>
                     {ENGINE_LABEL[e]} <small>{ugcPackageCost(card.duration, AD_RES, e)} cr</small>
@@ -567,13 +582,13 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
           {stage !== 'done' ? (
             <div className="sx-steps">
               <Step state="done" label="Script" meta="done" />
-              <Step state={stage === 'frames' ? 'run' : 'done'} label="Starting frames" meta={stage === 'frames' ? '~30 s' : 'done'} />
+              <Step state={stage === 'frames' ? 'run' : 'done'} label="Starting frames" meta={stage === 'frames' ? (ps2 ? '~1 min' : '~30 s') : 'done'} />
               <Step state={stage === 'animating' || stage === 'rendering' ? 'run' : 'todo'} label="Animate and voice" meta={stage === 'rendering' ? '~3 min' : ''} />
             </div>
           ) : null}
-          {stage === 'frames' ? <div className="sx-grid two" style={{ marginTop: 14 }}><div className="sx-fr sk" /><div className="sx-fr sk" /></div> : null}
+          {stage === 'frames' ? <div className={`sx-grid two${ps2 ? ' wide' : ''}`} style={{ marginTop: 14 }}><div className="sx-fr sk" /><div className="sx-fr sk" /></div> : null}
           {(stage === 'pick' || stage === 'animating' || stage === 'rendering') && card.frames?.length ? (
-            <div className="sx-grid two" style={{ marginTop: 14 }}>
+            <div className={`sx-grid two${ps2 ? ' wide' : ''}`} style={{ marginTop: 14 }}>
               {card.frames.map((f, i) => stage === 'pick' ? (
                 <button key={f} className="sx-fr" onClick={() => animate(f)} disabled={busy} aria-label={`Use frame ${i + 1}`}>
                   <MediaInner src={f} label={`${i + 1}`} />

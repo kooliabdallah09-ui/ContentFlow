@@ -9,6 +9,10 @@ import { getCampaignFormat } from '@/lib/campaign-formats'
 import { FAST } from '@/lib/ai-models'
 import { heroFrameCount, CHEAPEST_AD_CR, type UGCEngine } from '@/lib/ugc-pricing'
 import { loadAdProducts } from '@/lib/ad-products'
+import { creatorRefUrl, loadCreatorRef } from '@/lib/creator-refs'
+import { ps2Board, ps2Place, ps2Sheet, ps2Shots } from '@/lib/ps2'
+import { WORN } from '@/lib/nanobanana'
+import { canAccessMagi } from '@/lib/pov-access'
 import { reserveStartingFrames, type SpendSlot } from '@/lib/unpaid-renders'
 
 // Vercel Fluid Compute ceiling — Nano Banana Pro character generation
@@ -103,6 +107,49 @@ export async function POST(request: NextRequest) {
 
     const hasProduct = !!(productImageBase64 && productImageMimeType)
     const customPersona = characterFromForm as CharacterProfile | undefined
+
+    // The PS2 game look has its own steps (lib/ps2.ts): character sheet, empty
+    // place, then shot boards to pick from. Its video needs MAGI-2.
+    if (body.look === 'ps2') {
+      if (!canAccessMagi(userData.user.email)) return NextResponse.json({ error: 'The PS2 look is not available yet.' }, { status: 403 })
+      const [{ data: inf }, { data: sceneRow }] = await Promise.all([
+        typeof influencerId === 'string' && influencerId
+          ? supabase.from('user_influencers').select('portrait_url, character_sheet_url').eq('id', influencerId).eq('user_id', userId).maybeSingle()
+          : Promise.resolve({ data: null }),
+        typeof sceneId === 'string' && sceneId
+          ? supabase.from('user_scenes').select('name, scene_prompt, hero_image_url').eq('id', sceneId).eq('user_id', userId).maybeSingle()
+          : Promise.resolve({ data: null }),
+      ])
+      const source = inf ? await loadCreatorRef(inf) : null
+      const sourceUrl = creatorRefUrl(inf)
+      // Never swap a chosen creator for an invented face.
+      if (influencerId && !(source && sourceUrl)) return NextResponse.json({ error: "This creator's pictures could not be loaded. Nothing was charged; try again or pick another creator." }, { status: 400 })
+      const scene = sceneRow ? `${sceneRow.name}: ${sceneRow.scene_prompt}`.slice(0, 800) : String(body.scene ?? '').slice(0, 300).trim()
+      const photo = sceneRow ? await loadCreatorRef({ portrait_url: sceneRow.hero_image_url }) : null
+      const [category, sheet, place] = await Promise.all([
+        hasProduct ? inferProductCategory({ productName: safeProductName, productDescription: safeProductDescription }) : undefined,
+        ps2Sheet(supabase, userId, source && sourceUrl ? { source, sourceUrl } : { persona: String(body.persona ?? '').slice(0, 200) || 'an adult with an easy to remember face' }),
+        ps2Place(scene, photo),
+      ])
+      const products = [
+        ...(hasProduct ? [{ name: safeProductName, base64: String(productImageBase64), mimeType: String(productImageMimeType) }] : []),
+        ...otherProducts,
+      ]
+      const action = ps2Shots(typeof body.script === 'string' ? body.script : '')[0]?.action ?? ''
+      const boards = (await Promise.allSettled(Array.from({ length: heroFrameCount('magi-2') }, () =>
+        ps2Board({ sheet: sheet.ref, place, products, worn: !!category && WORN.has(category), scene, action }))))
+      const made = boards.flatMap(b => b.status === 'fulfilled' ? [b.value] : [])
+      generated = true   // the sheet and the place were made, whatever the boards did
+      if (!made.length) throw new Error((boards[0] as PromiseRejectedResult).reason?.message ?? 'The PS2 pictures could not be made')
+      const at = Date.now()
+      const urls = (await Promise.all(made.map(async (b, i) => {
+        const file = `kling-source/${userId}-${at}-ps2-${i}.jpg`
+        const { error } = await supabase.storage.from('ugc-assets').upload(file, await sharp(Buffer.from(b.base64, 'base64')).jpeg({ quality: 92 }).toBuffer(), { contentType: 'image/jpeg', upsert: false })
+        return error ? null : supabase.storage.from('ugc-assets').getPublicUrl(file).data.publicUrl
+      }))).filter((u): u is string => !!u)
+      if (!urls.length) throw new Error('The PS2 pictures could not be saved')
+      return NextResponse.json({ frames: urls, sheetUrl: sheet.url })
+    }
 
     // If the user picked a saved actor, load its stored image prompt and
     // use it verbatim — that's what keeps the character identical across

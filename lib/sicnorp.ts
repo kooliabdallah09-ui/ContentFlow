@@ -37,6 +37,10 @@ export type Card =
       duration: 5 | 10 | 15
       /** Video engine; MAGI-2 only shows for accounts allowed to use it. */
       engine?: 'seedance-2' | 'magi-2'
+      /** 'ps2' = plays like an early-2000s console game cutscene (MAGI-2 only). Empty = real life. */
+      look?: 'ps2'
+      /** The creator as a game character, made with the PS2 pictures and sent with the video. */
+      sheetUrl?: string
       /** ElevenLabs voice for the actor, MAGI-2 only. Empty = MAGI's own voice. */
       voiceId?: string
       /** A saved AI creator (user_influencers) who stars in it, when one fits. */

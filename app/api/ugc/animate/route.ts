@@ -7,7 +7,7 @@ import { submitSeedanceJob } from '@/lib/seedance'
 import { submitMagiJob, isMagiEnabled } from '@/lib/magi'
 import { submitOmniFlashJob } from '@/lib/vertex-video'
 import { canAccessOmniFlashVideo, canAccessMagi } from '@/lib/pov-access'
-import { refineProductInFrame, renderCutawayFrame } from '@/lib/nanobanana'
+import { refineProductInFrame, renderCutawayFrame, WORN } from '@/lib/nanobanana'
 import { planCutaways, cutawayFramePrompt, cutawayMotionPrompt, inferProductCategory, type CutawaySlot } from '@/lib/multi-shot'
 import { gridifyWithValidation, GRID_RETRIES, gridify, isSensitivityFlag, attachProductReference, claudeImage } from '@/lib/gridify'
 import { buildSeedanceUGCPrompt } from '@/lib/ugc-seedance-prompt'
@@ -26,6 +26,7 @@ import { spokenLines } from '@/lib/spoken-lines'
 import { loadAdProducts } from '@/lib/ad-products'
 import { isActorVoice, mp3Seconds, referencePrompt, voiceTooLong } from '@/lib/actor-voice'
 import { cleanOnScreen } from '@/lib/on-screen-text'
+import { isOwnSheet, ps2VideoPrompt } from '@/lib/ps2'
 
 export const maxDuration = 300
 
@@ -118,6 +119,13 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       return NextResponse.json({ error: 'Missing script' }, { status: 400 })
     }
 
+    // The PS2 game look: the picked picture is a shot board, sent to MAGI-2 as a
+    // reference next to the character sheet. It is never a first frame.
+    const ps2 = body.look === 'ps2'
+    if (ps2 && (engine !== 'magi-2' || !isOwnSheet(body.sheetUrl, userId))) {
+      return NextResponse.json({ error: 'The PS2 pictures are missing. Nothing was charged; make new ones.' }, { status: 400 })
+    }
+
     const otherProducts = await loadAdProducts(supabase, userId, moreProductIds)
 
     const { getLanguage } = await import('@/lib/languages')
@@ -204,7 +212,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     let animateStartUrl = selectedFrameUrl
     let refinedFrameUrl: string | undefined
     if (
-      typeof productImageBase64 === 'string' && productImageBase64.length > 100 &&
+      !ps2 && typeof productImageBase64 === 'string' && productImageBase64.length > 100 &&
       typeof productImageMimeType === 'string'
     ) {
       try {
@@ -258,7 +266,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     if (!anchorRes0.ok) throw new Error(`Fetch anchor frame failed ${anchorRes0.status}`)
     const anchorSourceBuf = Buffer.from(await anchorRes0.arrayBuffer())
 
-    const initialGrid = await gridifyWithValidation(anchorSourceBuf)
+    const initialGrid = ps2 ? { buf: anchorSourceBuf, params: GRID_RETRIES[0] } : await gridifyWithValidation(anchorSourceBuf)
     // Attach the product photo as a visual reference strip (right-side panel
     // on the grid canvas). Seedance sees it as reference-image context; the
     // prompt never mentions it, but the model uses it for packaging fidelity
@@ -270,7 +278,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       return attachProductReference(grid, Buffer.from(productImageBase64, 'base64'), extras.map(p => Buffer.from(p.base64, 'base64')))
     }
     let currentGridBuf = initialGrid.buf
-    if (typeof productImageBase64 === 'string' && productImageBase64.length > 100) {
+    if (!ps2 && typeof productImageBase64 === 'string' && productImageBase64.length > 100) {
       try {
         currentGridBuf = await withProducts(currentGridBuf)
       } catch (err) {
@@ -359,8 +367,17 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
 
     // MAGI-2 starts on the clean frame, the others read the grid (uncomposited,
     // small enough for Claude).
-    const gridForClaude = await claudeImage(engine === 'magi-2' ? anchorSourceBuf : initialGrid.buf)
-    const seedancePrompt = await buildSeedanceUGCPrompt({
+    const productNames = [...(productRefUrl ? [safeProductName] : []), ...otherProducts.map(p => p.name)]
+    const gridForClaude = ps2 ? { base64: '', mimeType: 'image/jpeg' as const } : await claudeImage(engine === 'magi-2' ? anchorSourceBuf : initialGrid.buf)
+    const seedancePrompt = ps2 ? ps2VideoPrompt({
+      script,
+      scene: typeof body.scene === 'string' ? body.scene.slice(0, 300).trim() : '',
+      products: productNames,
+      worn: !!productCategoryForPrompt && WORN.has(productCategoryForPrompt),
+      durationSeconds: duration,
+      hasVoice: !!voiceUrl,
+      language: language.name,
+    }) : await buildSeedanceUGCPrompt({
       characterGridBase64: gridForClaude.base64,
       characterGridMimeType: gridForClaude.mimeType,
       productBase64: typeof productImageBase64 === 'string' ? productImageBase64 : undefined,
@@ -388,17 +405,16 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       const ratio = aspect.nanoBananaRatio
       // A voice or several products can't go with a first frame: send everything
       // as references then.
-      const asReferences = !!voiceUrl || otherProducts.length > 0
-      const refNames = [...(productRefUrl ? [safeProductName] : []), ...otherProducts.map(p => p.name)]
+      const asReferences = ps2 || !!voiceUrl || otherProducts.length > 0
       primary = await submitMagiJob({
-        prompt: asReferences ? referencePrompt(seedancePrompt, refNames, !!voiceUrl) : seedancePrompt,
+        prompt: asReferences && !ps2 ? referencePrompt(seedancePrompt, productNames, !!voiceUrl) : seedancePrompt,
         durationSeconds: Math.min(30, Math.max(4, Number(duration) || 10)),
         aspectRatio: ratio === '9:16' || ratio === '16:9' || ratio === '1:1' || ratio === '3:4' ? ratio : '9:16',
         // The clean frame, not the grid: the grid is a Seedance-only face-scan
         // workaround, and MAGI uses this image as the literal first frame.
         startImageUrl: asReferences ? undefined : animateStartUrl,
         voiceUrl,
-        imageUrls: asReferences ? [animateStartUrl, ...(productRefUrl ? [productRefUrl] : []), ...otherProductUrls] : undefined,
+        imageUrls: asReferences ? [...(ps2 ? [String(body.sheetUrl)] : []), animateStartUrl, ...(productRefUrl ? [productRefUrl] : []), ...otherProductUrls] : undefined,
         enableAudio: true,
         safetyId: createHash('sha256').update(String(userId)).digest('hex').slice(0, 32),
       })
@@ -536,6 +552,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         // Titles and subtitles for the editor to add: the video has none.
         onScreen: cleanOnScreen(body.onScreen, duration) ?? undefined,
         voiceId,
+        look: ps2 ? 'ps2' : undefined,
         productRefined: !!refinedFrameUrl,
         multiShot: cutawayJobs.length > 0,
         cutawayCount: cutawayJobs.filter(c => c.predictionId).length,

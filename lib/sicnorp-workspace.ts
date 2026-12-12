@@ -32,6 +32,8 @@ export interface Workspace {
   freeCreator: boolean
   /** Live Spy scans (admin-only while testing). Set by the routes, which know the email. */
   spy?: boolean
+  /** MAGI-2, and the PS2 game look that needs it. Set by the chat route. */
+  magi?: boolean
 }
 
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, n) : '')

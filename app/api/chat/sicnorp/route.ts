@@ -5,7 +5,7 @@ import { SMART, FAST } from '@/lib/ai-models'
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit'
 import { CHAT_TOOLS, BRAND_FIELDS, type BrandField, type Card, type Question, type Beat, type ChatUsage, CREATOR_TRAITS, CHAT_FREE_PER_DAY, CHAT_MSG_CR, MAX_PRODUCTS } from '@/lib/sicnorp'
 import { chargeCredits, type Charge } from '@/lib/deduct-credits'
-import { isAdminEmail } from '@/lib/pov-access'
+import { canAccessMagi, isAdminEmail } from '@/lib/pov-access'
 import { cleanOnScreen, LOOKS, PLACES, SIZES } from '@/lib/on-screen-text'
 import { cleanCountry, cleanKeywords } from '@/lib/spy/input'
 import { ALL_PLATFORMS, COUNTRIES } from '@/lib/spy/view'
@@ -255,6 +255,13 @@ THE SPY (open on this account)
 const str = (v: unknown, max = 600) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 // Turn a tool call into a card, keeping only clean, bounded fields.
+// The PS2 game look, only for accounts that can make it (MAGI-2).
+const PS2_ON = `LOOK "ps2" (in propose_video_ad): the PS2 game style, also asked for as "game style", "PS2 skit" or "video game ad". Only when the user asks, or keeping it on a change. It is a short skit, not a testimonial: one expressive character talks to the camera, like a sitcom scene, about something slightly absurd that their audience says or lives through, and the product arrives as the punchline. Short dry sentences. First line = a statement people want to argue with or finish. Name a specific place with character in "scene", and in the actions give one background character their own odd business, never looking at us. Prefer 15 seconds and 3 or 4 beats. Same rule on claims: only true ones. For a printed garment, say "shows the print", never chest or back unless you were told where it is. Always an original character: never a real person or a character from an existing game.`
+const PS2_PARAM = { type: 'string', enum: ['real', 'ps2'], description: 'ps2 = plays like a PlayStation 2 game cutscene. Only when they ask for it. Default real.' }
+const withPs2 = (tools: typeof TOOLS) => tools.map(t => t.name !== 'propose_video_ad' ? t : {
+  ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as Record<string, unknown>), look: PS2_PARAM } },
+})
+
 // The products on a card. Ids must be this account's, and a product without a
 // photo can't be shown next to others.
 function pickProducts(input: { productId?: unknown; moreProductIds?: unknown }, ws: Workspace): { productId?: string; moreProductIds?: string[] } {
@@ -298,6 +305,7 @@ function toCard(name: string, input: any, ws: Workspace): Card | null {
         duration,
         beats,
         onScreen: cleanOnScreen(input.onScreen, duration) ?? undefined,
+        look: input.look === 'ps2' && ws.magi ? 'ps2' : undefined,
       }
     }
     case 'propose_photos': {
@@ -419,6 +427,7 @@ export async function POST(request: NextRequest) {
   let ws: Workspace = { brand: null, products: [], creators: [], scenes: [], ads: [], credits: null, freeCreator: false }
   try { ws = await loadWorkspace(supabase, userId) } catch { /* optional */ }
   ws.spy = isAdminEmail(userData.user?.email)
+  ws.magi = canAccessMagi(userData.user?.email)
 
   // Cost: plain talk goes to Haiku (20x cheaper); anything that writes a plan,
   // a script, a creator or a brand update stays on Sonnet. Caching keeps the
@@ -456,9 +465,9 @@ export async function POST(request: NextRequest) {
       max_tokens: 3500,
       system: [
         { type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } },
-        { type: 'text', text: `${formatWorkspace(ws)}\n${ws.spy ? SPY_ON : ''}\n\nToday is ${new Date().toISOString().slice(0, 10)}.`, cache_control: { type: 'ephemeral' } },
+        { type: 'text', text: `${formatWorkspace(ws)}\n${ws.spy ? SPY_ON : ''}${ws.magi ? `\n\n${PS2_ON}` : ''}\n\nToday is ${new Date().toISOString().slice(0, 10)}.`, cache_control: { type: 'ephemeral' } },
       ],
-      tools: ws.spy ? [...TOOLS, SPY_TOOL] : TOOLS,
+      tools: [...(ws.magi ? withPs2(TOOLS) : TOOLS), ...(ws.spy ? [SPY_TOOL] : [])],
       messages: [...cachedHistory, { role: 'user', content: context ? `${context}\n\n${message}` : message }],
     })
     logCost(preset.model, msg.usage)
