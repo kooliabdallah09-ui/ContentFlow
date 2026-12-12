@@ -14,7 +14,7 @@ import type { Card } from '@/lib/sicnorp'
 import { SPY_BREAKDOWN_CR, SPY_SCAN_CR } from '@/lib/spy/pricing'
 import { mixPlatforms } from '@/lib/spy/score'
 import type { SpyPlatform, SpyRanked, SpyTeardown } from '@/lib/spy/types'
-import { ago, ALL_PLATFORMS, authorOf, COUNTRIES, loadLastScan, PLATFORM_LABEL, PLATFORM_NAME, readScan, saveLastScan, scanQuery, statLine, type SavedScan } from '@/lib/spy/view'
+import { ago, ALL_PLATFORMS, authorOf, COUNTRIES, loadLastScan, PLATFORM_LABEL, PLATFORM_NAME, readScan, remakeRequest, saveLastScan, scanQuery, statLine, type SavedScan } from '@/lib/spy/view'
 import { api, Head, IC, Step, Svg, type CardCtx } from './Cards'
 
 type SpyCardT = Extract<Card, { type: 'spy-scan' }>
@@ -214,8 +214,7 @@ export function SpyScanCard({ card, ctx }: { card: SpyCardT; ctx: CardCtx }) {
   }
 
   const forProduct = product ? ` for ${product.name}` : ' for my product'
-  const remake = (r: SpyRanked, td: SpyTeardown) => ctx.say(
-    `Make our own version of ${authorOf(r)}'s ${r.item.platform === 'meta' ? 'ad' : 'video'}${forProduct}. Keep the idea, not the words. Its hook: "${cut(td.hook, 160)}". Why it works: ${td.whyItWorks.slice(0, 2).map(w => cut(w, 140)).join(' ')}${td.remakeIdeas[0] ? ` Idea to try: ${cut(td.remakeIdeas[0], 200)}` : ''}`, 'ugc')
+  const remake = (r: SpyRanked, td: SpyTeardown) => ctx.say(remakeRequest(r, td, product?.name), 'ugc')
 
   const open = results.find(r => r.item.key === sel)
   const td = open ? card.tds?.[open.item.key] : undefined
@@ -292,6 +291,7 @@ export function SpyScanCard({ card, ctx }: { card: SpyCardT; ctx: CardCtx }) {
                   <p className="sx-spy-hook">“{td.hook}”</p>
                   {td.whyItWorks.length ? <><h4>Why it works</h4><ul>{td.whyItWorks.map(w => <li key={w}>{w}</li>)}</ul></> : null}
                   {td.buyerQuestions?.length ? <><h4>What buyers ask</h4><ul>{td.buyerQuestions.map(w => <li key={w}>{w}</li>)}</ul></> : null}
+                  {td.onScreen ? <><h4>Text on screen</h4><ul>{td.onScreen.lines.map(l => <li key={`${l.from}${l.text}`}>“{l.text}”</li>)}{td.onScreen.subtitles ? <li>Subtitles of what is said</li> : null}</ul></> : null}
                   {td.remakeIdeas.length ? <><h4>Ideas for you</h4><ul>{td.remakeIdeas.map(w => <li key={w}>{w}</li>)}</ul></> : null}
                   <button className="sx-btn pri" onClick={() => remake(open, td)}>Make my version</button>
                 </>

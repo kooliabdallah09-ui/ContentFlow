@@ -14,12 +14,13 @@ import {
 import {
   MUSIC_LIBRARY, addAudio, addOverlay, addText, appendClip, addMedia, detachSound, duplicateItem, findItem, freezeAt, itemRange,
   removeItem, spanAt, spans, splitAt, targetAt, totalDuration, trimAt, updateItem,
-  type Aspect, type Clip, type MediaAsset, type Project, type TextStyle, type Track,
+  type Aspect, type Clip, type MediaAsset, type Project, type TextItem, type TextStyle, type Track,
 } from '@/lib/editor/model'
 import { EditorPlayer } from '@/lib/editor/player'
 import { frameSize } from '@/lib/editor/compose'
 import { kindOf, readAsset } from '@/lib/editor/media'
 import { applyAiPlan } from '@/lib/editor/ai'
+import { subtitlePatch } from '@/lib/on-screen-text'
 import type { TransitionId } from '@/lib/editor/transitions'
 import type { EndCardProps } from '@/lib/end-card'
 import { ctaDefault, displayWebsite } from '@/lib/end-card'
@@ -54,7 +55,7 @@ function isTyping(target: EventTarget | null) {
 
 type Action = 'split' | 'cutBefore' | 'cutAfter' | 'duplicate' | 'freeze' | 'delete'
 
-export default function Editor({ videoUrl = '', aspect = '9:16' }: { videoUrl?: string; aspect?: Aspect }) {
+export default function Editor({ videoUrl = '', aspect = '9:16', adId = '' }: { videoUrl?: string; aspect?: Aspect; adId?: string }) {
   const router = useRouter()
   const [message, setMessage] = useState<string | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -64,7 +65,7 @@ export default function Editor({ videoUrl = '', aspect = '9:16' }: { videoUrl?: 
     toastTimer.current = setTimeout(() => setMessage(null), 2600)
   }, [])
 
-  const editor = useEditorProject(videoUrl, aspect, toast)
+  const editor = useEditorProject(videoUrl, aspect, adId, toast)
   const { project, projectRef, media, edit, preview, commit } = editor
   const narrow = useMedia(NARROW)
   const tablet = useMedia(TABLET)
@@ -298,13 +299,13 @@ export default function Editor({ videoUrl = '', aspect = '9:16' }: { videoUrl?: 
   }
 
   /* ── Captions and AI ── */
-  async function runCaptions(language: string) {
+  async function runCaptions(language: string, look: Partial<TextItem> = {}) {
     if (captions) return
     setCaptionError(null)
     setCaptions('Preparing sound…')
     try {
       const items = await captionProject(projectRef.current, media, language, setCaptions)
-      edit(p => ({ ...p, text: [...p.text.filter(t => !t.id.startsWith('cap-')), ...items] }))
+      edit(p => ({ ...p, text: [...p.text.filter(t => !t.id.startsWith('cap-')), ...items.map(t => ({ ...t, ...look }))] }))
       toast(`${items.length} captions added`)
     } catch (err) {
       const text = err instanceof Error ? err.message : 'Captions failed'
@@ -314,6 +315,15 @@ export default function Editor({ videoUrl = '', aspect = '9:16' }: { videoUrl?: 
       setCaptions(null)
     }
   }
+
+  // A copied ad that had subtitles gets its own, from what is really said in it.
+  const subtitled = useRef(false)
+  useEffect(() => {
+    if (!editor.ready || !editor.subtitles || subtitled.current) return
+    subtitled.current = true
+    void runCaptions('auto', subtitlePatch(editor.subtitles))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor.ready, editor.subtitles])
 
   async function runAi(instruction: string) {
     // Real captions need transcription, not a guess at the words.

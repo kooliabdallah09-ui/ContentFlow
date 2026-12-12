@@ -4,6 +4,7 @@
 import { getSupabase } from '@/lib/auth'
 import { accessToken } from '@/lib/video-source'
 import { aiOptions, summarize } from '@/lib/editor/ai'
+import { cleanOnScreen, type OnScreenText } from '@/lib/on-screen-text'
 import { exportSpeech } from '@/lib/editor/export'
 import type { LoadedMedia } from '@/lib/editor/media'
 import { newId, type Project, type TextItem } from '@/lib/editor/model'
@@ -39,6 +40,16 @@ async function upload(blob: Blob, folder: string, ext: string, onProgress?: (per
     xhr.send(blob)
   })
   return storagePath
+}
+
+/** The on-screen text planned for an ad, and the length it was planned for. */
+export async function loadOnScreen(adId: string): Promise<{ text: OnScreenText; planned: number | null } | null> {
+  const res = await fetch(`/api/library?id=${encodeURIComponent(adId)}`, { headers: { Authorization: `Bearer ${await token()}` } })
+  if (!res.ok) throw new Error(`Could not read the ad (${res.status})`)
+  const meta = (await res.json()).items?.[0]?.metadata
+  const planned = Number(meta?.duration) || null
+  const text = cleanOnScreen(meta?.onScreen, planned)
+  return text && { text, planned }
 }
 
 /** Transcribes what is heard on the timeline into timed text items. */

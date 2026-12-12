@@ -22,6 +22,7 @@ import {
   type UGCDuration,
 } from '@/lib/tiers'
 import { extractSpokenLines } from '@/lib/ugc-script'
+import { cleanOnScreen } from '@/lib/on-screen-text'
 
 export const maxDuration = 300
 
@@ -494,6 +495,8 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         duration: Math.min(60, Math.max(3, Number(duration) || 10)),
         aspect: typeof aspectRaw === 'string' ? aspectRaw : 'portrait',
         language: typeof languageRaw === 'string' ? languageRaw : 'English',
+        // Titles and subtitles for the editor to add: the video has none.
+        onScreen: cleanOnScreen(body.onScreen, duration) ?? undefined,
         productRefined: !!refinedFrameUrl,
         multiShot: cutawayJobs.length > 0,
         cutawayCount: cutawayJobs.filter(c => c.predictionId).length,

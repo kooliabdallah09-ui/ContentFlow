@@ -17,7 +17,8 @@ import { newBreakdown, savedBreakdown } from '@/lib/spy/scan'
 import { getItem } from '@/lib/spy/store'
 import type { SpyRanked } from '@/lib/spy/types'
 
-export const maxDuration = 180
+// Comments + watching the video + writing it up. Killed early, it couldn't refund.
+export const maxDuration = 300
 
 export async function POST(request: NextRequest) {
   const auth = await spyAuth(request)

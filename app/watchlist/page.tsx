@@ -174,7 +174,7 @@ export default function SpyPage() {
         </button>
       </div>
 
-      {tab === 'trending' ? <Trending token={token} onRemake={remakeFrom} /> : <>
+      {tab === 'trending' ? <Trending token={token} onRemake={(q, product) => router.push(`/chat?${new URLSearchParams({ q, tool: 'ugc', ...(product ? { product } : {}) })}`)} /> : <>
       {stale.length > 0 && (
         <div className="spy-note">
           <b>{plural(stale.length, 'ad')} not checked this week.</b> Open each one and say if it is still running.

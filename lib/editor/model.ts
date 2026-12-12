@@ -198,6 +198,22 @@ export function findItem(p: Project, id: string | null) {
   return null
 }
 
+/** Which row each item is drawn in, so items on screen together don't hide each other. */
+export function stackRows(items: Array<{ start: number; len: number }>): { rows: number[]; count: number } {
+  const ends: number[] = []
+  const rows: number[] = []
+  // Longest-lasting first among equals keeps a title above the subtitles under it.
+  const order = items.map((_, i) => i).sort((a, b) => items[a].start - items[b].start || items[b].len - items[a].len)
+  for (const i of order) {
+    const { start, len } = items[i]
+    let row = ends.findIndex(end => end <= start + 0.02)
+    if (row < 0) row = ends.length
+    ends[row] = start + len
+    rows[i] = row
+  }
+  return { rows, count: Math.max(1, ends.length) }
+}
+
 export function itemRange(p: Project, id: string) {
   const found = findItem(p, id)
   if (!found) return null

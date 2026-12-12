@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from 'react'
 import { RENDERS_CHANGED } from '@/lib/useRenderWatcher'
+import { editorLink } from '@/lib/video-url'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/auth'
@@ -126,6 +127,7 @@ export default function LibraryPage() {
           aspect: m.aspect || 'portrait',
           resolution: m.resolution === '480p' ? '480p' : '720p',
           engine: 'seedance-2',
+          onScreen: m.onScreen,
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -419,7 +421,7 @@ export default function LibraryPage() {
                 <small>{when(item.created_at)}{item.credit_cost > 0 ? ` · ${item.credit_cost} cr` : ''}</small>
                 <div className="lb-acts">
                   <button type="button" onClick={() => setTiktokItem(item)}>Post</button>
-                  <Link href={`/editor?videoUrl=${encodeURIComponent(item.storage_url)}`}>Edit</Link>
+                  <Link href={editorLink(item.storage_url, item.id)}>{item.metadata?.onScreen ? 'Add text' : 'Edit'}</Link>
                   <a href={item.storage_url} download aria-label="Download"><Svg d={I.down} size={14} /></a>
                 </div>
               </div>
@@ -457,7 +459,7 @@ export default function LibraryPage() {
               <div className="lb-pv-acts">
                 <button type="button" className="lb-primary" onClick={() => { setTiktokItem(previewItem); setPreviewItem(null) }}><Svg d={I.send} size={15} />Post to TikTok</button>
                 <a href={previewItem.storage_url} download className="lb-row"><Svg d={I.down} size={15} />Download</a>
-                <Link href={`/editor?videoUrl=${encodeURIComponent(previewItem.storage_url)}`} className="lb-row"><Svg d={I.edit} size={15} />Edit: trim, captions, music</Link>
+                <Link href={editorLink(previewItem.storage_url, previewItem.id)} className="lb-row"><Svg d={I.edit} size={15} />{previewItem.metadata?.onScreen ? 'Edit: its on-screen text is ready' : 'Edit: trim, captions, music'}</Link>
                 {canRemake(previewItem) && (
                   <button type="button" className="lb-row" disabled={remaking === previewItem.id} onClick={() => void remakeFull(previewItem)}>
                     <Svg d={I.hq} size={15} />{remaking === previewItem.id ? 'Starting…' : `Remake in full quality · ${remakeCost(previewItem)} cr`}

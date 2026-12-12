@@ -2,6 +2,7 @@
 // and the Spy card in Sicnorp's chat (components/chat/SpyCard.tsx): labels,
 // number formats, the last scan kept in the browser, and the scan stream.
 
+import { describeOnScreen } from '@/lib/on-screen-text'
 import type { ScanEvent } from './scan'
 import type { SpyPatterns, SpyPlan, SpyPlatform, SpyRanked, SpyTeardown } from './types'
 
@@ -19,6 +20,19 @@ export const ago = (iso: string) => {
 }
 
 export const authorOf = (r: SpyRanked) => `${r.item.platform !== 'meta' ? '@' : ''}${r.item.author}`
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
+
+/** What "Make my version" asks Sicnorp for, from the chat card and the Spy page. */
+export function remakeRequest(r: SpyRanked, td: SpyTeardown, product?: string | null): string {
+  return [
+    `Make our own version of ${authorOf(r)}'s ${r.item.platform === 'meta' ? 'ad' : 'video'} for ${product || 'my product'}. Keep the idea, not the words.`,
+    `Its hook: "${cut(td.hook, 160)}".`,
+    td.whyItWorks.length ? `Why it works: ${td.whyItWorks.slice(0, 2).map(w => cut(w, 140)).join(' ')}` : '',
+    td.remakeIdeas[0] ? `Idea to try: ${cut(td.remakeIdeas[0], 200).replace(/[.…]?$/, '.')}` : '',
+    td.onScreen ? `Redo its on-screen text for us too${r.item.durationSec ? ` (the original is ${Math.round(r.item.durationSec)}s)` : ''}: ${cut(describeOnScreen(td.onScreen, r.item.durationSec), 900)}` : '',
+  ].filter(Boolean).join(' ')
+}
 
 export function statLine(r: SpyRanked): string {
   if (r.item.platform === 'meta') {

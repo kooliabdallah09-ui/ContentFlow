@@ -60,7 +60,7 @@ interface NanoBananaResult {
 // Vertex AI auth — mint an OAuth access token from the service-account JSON in
 // GOOGLE_VERTEX_SA_JSON. We sign a JWT with the SA private key and exchange it
 // at oauth2.googleapis.com/token. Tokens live for an hour, so cache in-module.
-interface VertexServiceAccount {
+export interface VertexServiceAccount {
   client_email: string
   private_key: string
   project_id: string
@@ -68,7 +68,7 @@ interface VertexServiceAccount {
 let vertexTokenCache: { token: string; expiresAt: number } | null = null
 let vertexSaCache: VertexServiceAccount | null = null
 
-function getVertexSA(): VertexServiceAccount | null {
+export function getVertexSA(): VertexServiceAccount | null {
   if (vertexSaCache) return vertexSaCache
   const raw = process.env.GOOGLE_VERTEX_SA_JSON
   if (!raw) return null
@@ -88,7 +88,7 @@ function base64url(input: Buffer | string) {
     .toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
 }
 
-async function getVertexAccessToken(sa: VertexServiceAccount): Promise<string> {
+export async function getVertexAccessToken(sa: VertexServiceAccount): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
   if (vertexTokenCache && vertexTokenCache.expiresAt > now + 60) return vertexTokenCache.token
 

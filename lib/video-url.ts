@@ -11,3 +11,7 @@ export function videoUrlOf(storageUrl: unknown): string | undefined {
     return undefined
   }
 }
+
+/** Opens a finished ad in the editor. With its id, the ad's planned on-screen text comes along. */
+export const editorLink = (videoUrl: string, contentId?: string) =>
+  `/editor?videoUrl=${encodeURIComponent(videoUrl)}${contentId ? `&ad=${encodeURIComponent(contentId)}` : ''}`

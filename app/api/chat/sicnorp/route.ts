@@ -6,6 +6,7 @@ import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit'
 import { CHAT_TOOLS, BRAND_FIELDS, type BrandField, type Card, type Question, type Beat, type ChatUsage, CREATOR_TRAITS, CHAT_FREE_PER_DAY, CHAT_MSG_CR } from '@/lib/sicnorp'
 import { chargeCredits, type Charge } from '@/lib/deduct-credits'
 import { isAdminEmail } from '@/lib/pov-access'
+import { cleanOnScreen, LOOKS, PLACES, SIZES } from '@/lib/on-screen-text'
 import { cleanCountry, cleanKeywords } from '@/lib/spy/input'
 import { ALL_PLATFORMS, COUNTRIES } from '@/lib/spy/view'
 import { loadWorkspace, formatWorkspace, type Workspace } from '@/lib/sicnorp-workspace'
@@ -50,6 +51,7 @@ USE THE ACCOUNT, DON'T INTERROGATE
 
 WHAT YOU CAN DO (tools)
 - propose_video_ad: a UGC ad plan. 4 beats; beat 1 is the hook (first 2-3 s: a visual action plus a scroll-stopping line). Casual spoken lines, about 2.5 words per second in total; last beat = one clear action. For "what should I test", a new product, or "give me options", call it 2 or 3 times with different angles and variant "A"/"B"/"C", and explain the test in your text (one variable changes between them).
+- onScreen (in propose_video_ad): text laid over the video. The editor adds it after the video is made, so never describe text in a beat's action. Pass it when the user asks for text or subtitles on screen, or when you remake a video whose on-screen text they give you. Then keep the original's number of lines, places, sizes, styles and rhythm, with times scaled to this ad's duration, and rewrite the words for THEIR product: same job, not the same words, and only true claims. Subtitles only if the original had them. Otherwise leave onScreen out.
 - propose_creator: design a new AI creator (a recurring face for their ads) when they ask or none of theirs fits the audience.
 - propose_scene: a reusable place to shoot (their kitchen, a gym, a café counter) when they'll want the same setting again.
 - update_brand: when the user tells you lasting facts (who buys, what they sell, their tone, why they're different), or the profile is empty or plainly wrong (e.g. a brand name that doesn't match their products), propose the corrected fields. Only fields you actually learned.
@@ -105,6 +107,24 @@ const TOOLS: Anthropic.Tool[] = [
         beats: {
           type: 'array', minItems: 2, maxItems: 5,
           items: { type: 'object', properties: { time: { type: 'string', description: 'e.g. 0-3s' }, action: { type: 'string', description: 'what we see' }, line: { type: 'string', description: 'what they say' } }, required: ['time', 'action', 'line'] },
+        },
+        onScreen: {
+          type: 'object',
+          description: 'Text the editor lays over the video. Leave out when there is none.',
+          properties: {
+            lines: {
+              type: 'array', maxItems: 8,
+              items: {
+                type: 'object',
+                properties: {
+                  text: { type: 'string', description: 'max 8 words' }, from: { type: 'number', description: 'seconds' }, to: { type: 'number', description: 'seconds' },
+                  place: { type: 'string', enum: [...PLACES] }, size: { type: 'string', enum: [...SIZES] }, style: { type: 'string', enum: [...LOOKS] },
+                },
+                required: ['text', 'from', 'to', 'place', 'size', 'style'],
+              },
+            },
+            subtitles: { type: 'object', description: 'Show the spoken words as they are said. Leave out for none.', properties: { place: { type: 'string', enum: [...PLACES] }, style: { type: 'string', enum: [...LOOKS] } }, required: ['place', 'style'] },
+          },
         },
       },
       required: ['productName', 'productDescription', 'creator', 'angle', 'scene', 'duration', 'beats'],
@@ -249,6 +269,7 @@ function toCard(name: string, input: any, ws: Workspace): Card | null {
       const creator = ws.creators.find(c => c.id === input.creatorId)
       const scene = ws.scenes.find(x => x.id === input.sceneId)
       const product = ws.products.find(p => p.id === input.productId)
+      const duration = d === 5 || d === 15 ? d : 10
       return {
         type: 'ad-plan',
         productName: str(input.productName, 120) || product?.name || 'your product',
@@ -260,8 +281,9 @@ function toCard(name: string, input: any, ws: Workspace): Card | null {
         variant: str(input.variant, 2).toUpperCase() || undefined,
         angle: str(input.angle, 60),
         scene: scene ? scene.name : str(input.scene, 120),
-        duration: d === 5 || d === 15 ? d : 10,
+        duration,
         beats,
+        onScreen: cleanOnScreen(input.onScreen, duration) ?? undefined,
       }
     }
     case 'propose_photos': {

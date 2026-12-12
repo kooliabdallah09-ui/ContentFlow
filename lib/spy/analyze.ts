@@ -10,6 +10,8 @@ import { SMART } from '@/lib/ai-models'
 import { transcribeAudioUrl } from '@/lib/scribe'
 import { fetchTikTokDeep, fetchTranscript, type TikTokDeep } from './sources'
 import { clip } from './text'
+import { describeOnScreen } from '@/lib/on-screen-text'
+import { watchVideo } from './watch'
 import type { SpyPatterns, SpyProduct, SpyRanked, SpyTeardown } from './types'
 
 const productLine = (p?: SpyProduct | null) =>
@@ -134,8 +136,10 @@ async function deepFor(r: SpyRanked): Promise<TikTokDeep | null> {
 export async function teardown(r: SpyRanked, opts: { deep?: boolean; product?: SpyProduct | null } = {}): Promise<SpyTeardown> {
   const [image, deep] = await Promise.all([imageBlock(r.item.thumb), opts.deep ? deepFor(r) : Promise.resolve(null)])
   const comments = deep?.comments.length ? deep.comments : r.item.comments ?? []
-  const transcript = deep?.transcript ?? await transcriptFor(r)
   const i = r.item
+  const seen = opts.deep ? await watchVideo(deep?.videoUrl ?? i.videoUrl, i.durationSec) : null
+  const transcript = deep?.transcript ?? seen?.transcript ?? await transcriptFor(r)
+  const scenes = seen?.scenes.length ? seen.scenes : deep?.scenes ?? []
   const facts = [
     describe(r),
     `Tags: ${r.tags.join(', ') || '-'}`,
@@ -144,7 +148,9 @@ export async function teardown(r: SpyRanked, opts: { deep?: boolean; product?: S
     i.ad?.bodies.length ? `Ad copy variants:\n- ${i.ad.bodies.join('\n- ')}` : '',
     i.ad?.linkTitle ? `Ad headline: ${i.ad.linkTitle}` : '',
     transcript ? `Transcript (spoken words): ${transcript}` : 'No transcript available.',
-    deep?.scenes.length ? `Shot timeline (from watching the video):\n${deep.scenes.map(s => `${s.t}: ${s.shot}`).join('\n')}` : '',
+    scenes.length ? `Shot timeline (from watching the video):\n${scenes.map(s => `${s.t}: ${s.shot}`).join('\n')}` : '',
+    seen?.onScreen ? `Text added on screen: ${describeOnScreen(seen.onScreen, i.durationSec)}` : '',
+    seen?.musicMood ? `Music: ${seen.musicMood}` : '',
     comments.length ? `Top comments (likes):\n${comments.map(c => `(${c.likes}) ${c.text}`).join('\n')}` : '',
     image ? 'The image is the video cover / first frame.' : 'No image available.',
     productLine(opts.product),
@@ -158,7 +164,7 @@ export async function teardown(r: SpyRanked, opts: { deep?: boolean; product?: S
 
 ${facts}
 
-Work only from what is given. ${deep?.scenes.length ? 'Base the beats and cut count on the shot timeline.' : 'Without the shot timeline, estimate beats and cuts from the transcript and keep them plausible.'} Reply with JSON only:
+Work only from what is given. ${scenes.length ? 'Base the beats and cut count on the shot timeline.' : 'Without the shot timeline, estimate beats and cuts from the transcript and keep them plausible.'} Reply with JSON only:
 {
   "hook": "the opening line or visual, quoted if spoken or shown as text",
   "beats": ["4-7 beats, each 'what is shown / said' in one line"],
@@ -185,7 +191,7 @@ Work only from what is given. ${deep?.scenes.length ? 'Base the beats and cut co
     hook: String(raw.hook ?? ''),
     beats: list(raw.beats, 8),
     pacing,
-    cuts: deep?.scenes.length ? Math.max(deep.scenes.length - 1, Math.round(Number(raw.cuts) || 0)) : Math.max(0, Math.round(Number(raw.cuts) || 0)),
+    cuts: scenes.length ? Math.max(scenes.length - 1, Math.round(Number(raw.cuts) || 0)) : Math.max(0, Math.round(Number(raw.cuts) || 0)),
     musicMood: String(raw.musicMood ?? ''),
     character: String(raw.character ?? ''),
     scene: String(raw.scene ?? ''),
@@ -196,9 +202,11 @@ Work only from what is given. ${deep?.scenes.length ? 'Base the beats and cut co
     whyItWorks: list(raw.whyItWorks, 4),
     remakeIdeas: list(raw.remakeIdeas, 3),
     buyerQuestions: comments.length ? list(raw.buyerQuestions, 4) : [],
-    scenes: deep?.scenes ?? [],
+    scenes,
+    onScreen: seen?.onScreen ?? null,
+    watchedBy: seen?.model,
     hadTranscript: !!transcript,
     hadImage: !!image,
-    deep: !!deep && (deep.scenes.length > 0 || deep.comments.length > 0),
+    deep: scenes.length > 0 || !!deep?.comments.length,
   }
 }

@@ -4,7 +4,7 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { ArrowLeftToLine, ArrowRightToLine, Blend, Copy, Eye, EyeOff, Film, Layers, Magnet, Mic, Music, Plus, Scissors, Snowflake, SquarePlay, Trash2, Type, Volume2, VolumeX, ZoomIn, ZoomOut } from 'lucide-react'
 import {
-  MIN_LENGTH, TRACKS, findItem, spans, totalDuration, trimClipEdge, trimItemEdge, updateItem, moveClip,
+  MIN_LENGTH, TRACKS, findItem, spans, stackRows, totalDuration, trimClipEdge, trimItemEdge, updateItem, moveClip,
   type AudioItem, type Clip, type Project, type Track,
 } from '@/lib/editor/model'
 import { TRANSITIONS } from '@/lib/editor/transitions'
@@ -110,6 +110,12 @@ const Timeline = forwardRef<TimelineHandle, Props>(function Timeline(props, ref)
   originRef.current = origin // eslint-disable-line react-hooks/refs
   const total = totalDuration(project)
   const outro = project.outro?.enabled ? END_CARD_SECONDS : 0
+  // Text and overlays can be on screen together: each gets a row of its own.
+  const stacks: Partial<Record<Track, ReturnType<typeof stackRows>>> = { text: stackRows(project.text), over: stackRows(project.over) }
+  const laneHeight = (k: Track) => {
+    const count = stacks[k]?.count ?? 1
+    return count > 1 ? { height: `calc((var(--lane) + 3px) * ${count} + 3px)` } : undefined
+  }
   const end = Math.max(total + outro, ...(['over', 'text', 'voice', 'music'] as const).flatMap(k => project[k].map(o => o.start + o.len)))
 
   useEffect(() => {
@@ -337,7 +343,7 @@ const Timeline = forwardRef<TimelineHandle, Props>(function Timeline(props, ref)
             const off = !!project.muted[k]
             const audio = k === 'voice' || k === 'music'
             return (
-              <div key={k} className={c('head', k === 'video' && 'main', off && 'off')}>
+              <div key={k} className={c('head', k === 'video' && 'main', off && 'off')} style={laneHeight(k)}>
                 <Icon icon={TRACK_INFO[k].icon} />
                 <span>{TRACK_INFO[k].label}</span>
                 <IconButton icon={audio ? (off ? VolumeX : Volume2) : off ? EyeOff : Eye} label={`${off ? 'Turn on' : 'Turn off'} ${TRACK_INFO[k].label}`} onClick={() => props.onToggleTrack(k)} />
@@ -362,14 +368,15 @@ const Timeline = forwardRef<TimelineHandle, Props>(function Timeline(props, ref)
               </div>
 
               {TRACKS.map(k => (
-                <div key={k} className={c('lane', k === 'video' && 'main', project.muted[k] && 'off')} data-lane={k}>
-                  {(k === 'video' ? list.map(s => ({ item: s.clip, start: s.start, len: s.len })) : project[k].map(o => ({ item: o, start: o.start, len: o.len }))).map(({ item, start, len }) => {
+                <div key={k} className={c('lane', k === 'video' && 'main', project.muted[k] && 'off')} data-lane={k} style={laneHeight(k)}>
+                  {(k === 'video' ? list.map(s => ({ item: s.clip, start: s.start, len: s.len })) : project[k].map(o => ({ item: o, start: o.start, len: o.len }))).map(({ item, start, len }, i) => {
+                    const row = stacks[k]?.rows[i]
                     const w = Math.max(16, len * zoom - 2)
                     const clip = k === 'video' ? (item as Clip) : null
                     const mediaId = (item as Clip).mediaId
                     const loaded = mediaId ? media(mediaId) : undefined
                     return (
-                      <div key={item.id} className={c('item', item.id === selected && 'sel', item.id === lifted && 'lifted')} data-id={item.id} data-k={k} tabIndex={0} role="button" aria-label={item.name} aria-pressed={item.id === selected} style={{ left: origin + start * zoom, width: w }}>
+                      <div key={item.id} className={c('item', item.id === selected && 'sel', item.id === lifted && 'lifted')} data-id={item.id} data-k={k} tabIndex={0} role="button" aria-label={item.name} aria-pressed={item.id === selected} style={{ left: origin + start * zoom, width: w, ...(row ? { top: `calc(3px + (var(--lane) + 3px) * ${row})` } : {}) }}>
                         {clip && <FilmStrip clip={clip} film={loaded?.film ?? null} image={loaded?.asset.kind === 'image' ? loaded.url : null} width={w} height={mainHeight} zoom={zoom} />}
                         {(k === 'voice' || k === 'music') && <Wave item={item as AudioItem} peaks={loaded?.peaks ?? null} width={w} />}
                         <div className={c('body')}>

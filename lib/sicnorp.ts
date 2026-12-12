@@ -10,6 +10,7 @@
 
 export const SICNORP = 'Sicnorp'
 
+import type { OnScreenText } from './on-screen-text'
 import type { SpyPatterns, SpyPlatform, SpyRanked, SpyTeardown } from './spy/types'
 
 export type ChatKind = 'ad' | 'img' | 'copy' | 'spy' | 'plan' | 'chat'
@@ -42,6 +43,8 @@ export type Card =
       /** Variant label when Sicnorp proposes several ads to test against each other. */
       variant?: string
       beats: Beat[]
+      /** Titles and subtitles the editor adds once the video is made. */
+      onScreen?: OnScreenText
       // Run state lives on the plan card itself so a reopened chat shows where it got to.
       stage?: RunStage
       frames?: string[]

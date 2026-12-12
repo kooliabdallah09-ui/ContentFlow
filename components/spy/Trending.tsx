@@ -16,7 +16,7 @@ import { useCredits } from '@/lib/useCredits'
 import { SPY_BREAKDOWN_CR, SPY_SCAN_CR } from '@/lib/spy/pricing'
 import { mixPlatforms } from '@/lib/spy/score'
 import type { SpyPatterns, SpyPlan, SpyPlatform, SpyProduct, SpyRanked, SpyTeardown } from '@/lib/spy/types'
-import { ago, ALL_PLATFORMS, COUNTRIES, fmt, loadLastScan, PLATFORM_LABEL, PLATFORM_NAME, readScan, saveLastScan, scanQuery, statLine, type SavedScan, type StreamEvent } from '@/lib/spy/view'
+import { ago, ALL_PLATFORMS, COUNTRIES, fmt, loadLastScan, PLATFORM_LABEL, PLATFORM_NAME, readScan, remakeRequest, saveLastScan, scanQuery, statLine, type SavedScan, type StreamEvent } from '@/lib/spy/view'
 
 type Filter = 'all' | SpyPlatform
 type Step = { state: 'idle' | 'loading' | 'done' | 'error'; count?: number; dropped?: number; error?: string }
@@ -53,7 +53,7 @@ function Thumb({ r }: { r: SpyRanked }) {
 
 export default function Trending({ token, onRemake }: {
   token: () => Promise<string | null>
-  onRemake: (td: SpyTeardown) => void
+  onRemake: (request: string, product: string | null) => void
 }) {
   const [allowed, setAllowed] = useState<boolean | null>(null)
   const [keywords, setKeywords] = useState('')
@@ -485,6 +485,7 @@ export default function Trending({ token, onRemake }: {
                   {openTd.scenes?.length > 0 ? (
                     <><h3>Shot by shot</h3><ol className="spt-scenes">{openTd.scenes.map((sc, i) => <li key={i}><span>{sc.t}</span>{sc.shot}</li>)}</ol></>
                   ) : openTd.beats.length > 0 && (<><h3>Script</h3><ol className="spy-beats">{openTd.beats.map((b, i) => <li key={i}>{b}</li>)}</ol></>)}
+                  {openTd.onScreen && <><h3>Text on screen</h3><ul className="spt-list">{openTd.onScreen.lines.map((l, i) => <li key={i}>“{l.text}”</li>)}{openTd.onScreen.subtitles && <li>Subtitles of what is said</li>}</ul></>}
                   <h3>How it&apos;s made</h3>
                   <dl className="spy-dl">
                     {openTd.angle && <><dt>Angle</dt><dd>{openTd.angle}</dd></>}
@@ -502,7 +503,7 @@ export default function Trending({ token, onRemake }: {
               ) : (
                 <>
                   <button className="spy-btn ghost wide spt-break" onClick={() => runTeardown(open, product)}>{openTd === 'error' ? 'Try the breakdown again' : 'Break it down'} · {SPY_BREAKDOWN_CR} credits</button>
-                  <p className="spy-d-hint">{open.item.platform === 'tiktok' ? 'Watches the video shot by shot and reads the top comments.' : open.item.platform === 'instagram' ? 'Reads the caption, cover and top comments.' : 'Reads the ad copy and video cover.'}</p>
+                  <p className="spy-d-hint">{open.item.platform === 'tiktok' ? 'Watches the video shot by shot and reads the top comments.' : open.item.platform === 'instagram' ? 'Watches the video when it can, and reads the caption and top comments.' : 'Watches the video when it can, and reads the ad copy.'}</p>
                 </>
               )}
             </div>
@@ -513,7 +514,7 @@ export default function Trending({ token, onRemake }: {
                   <button disabled={saving} onClick={() => watch(open, openTd)}>Watch this {open.item.platform === 'meta' ? 'ad' : 'video'}</button>
                 </div>
               )}
-              <button className="spy-btn wide" disabled={typeof openTd !== 'object'} onClick={() => typeof openTd === 'object' && onRemake(openTd)}>Remake for my product</button>
+              <button className="spy-btn wide" disabled={typeof openTd !== 'object'} onClick={() => typeof openTd === 'object' && onRemake(remakeRequest(open, openTd, product?.name), product?.name ?? null)}>Remake for my product</button>
             </div>
           </aside>
         </div>

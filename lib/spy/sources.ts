@@ -173,6 +173,7 @@ export interface TikTokDeep {
   scenes: Array<{ t: string; shot: string }>
   comments: Array<{ text: string; likes: number }>
   transcript: string | null
+  videoUrl: string | null       // signed link to the file, for Gemini to watch
 }
 
 export async function fetchTikTokDeep(url: string, durationSec: number | null): Promise<TikTokDeep> {
@@ -187,6 +188,8 @@ export async function fetchTikTokDeep(url: string, durationSec: number | null): 
     topLevelCommentsPerPost: perPost,
     downloadSubtitlesOptions: 'DOWNLOAD_SUBTITLES',
     shouldDownloadCovers: false,
+    // Search results have no file; asking for this one costs about $0.005.
+    shouldDownloadVideos: true,
   }, 90).catch(e => {
     // Comments alone are still useful without the shot list.
     if (!cheapComments?.length) throw e
@@ -214,7 +217,7 @@ export async function fetchTikTokDeep(url: string, durationSec: number | null): 
 
   const subs: Raw[] = Array.isArray(vm.subtitleLinks) ? vm.subtitleLinks : []
   const transcript = await fetchTranscript(str(subs[0]?.downloadLink) ?? null)
-  return { scenes, comments, transcript }
+  return { scenes, comments, transcript, videoUrl: Array.isArray(r.mediaUrls) ? str(r.mediaUrls[0]) : null }
 }
 
 // ---------------- Instagram Reels ----------------

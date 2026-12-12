@@ -23,6 +23,9 @@ import { daysLive } from '@/lib/watchlist'
 import { SicnorpMark } from './SicnorpMark'
 import { SpyScanCard } from './SpyCard'
 
+import { cleanOnScreen } from '@/lib/on-screen-text'
+import { editorLink } from '@/lib/video-url'
+
 export interface ProductImage { base64: string; mimeType: string; preview: string }
 
 export interface CardCtx {
@@ -213,7 +216,15 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
   const direction = (beats = card.beats) => [
     `Creator: ${card.creator}.`, card.scene ? `Scene: ${card.scene}.` : '', card.angle ? `Angle: ${card.angle}.` : '',
     ...beats.map(b => `${b.time}: ${b.action}`),
+    card.onScreen ? 'No text, captions or subtitles in the picture: they are added afterwards.' : '',
   ].filter(Boolean).join('\n')
+
+  // Rewrites one line of on-screen text; emptied, it goes.
+  const setLine = (i: number, words: string) => {
+    const o = card.onScreen
+    if (!o || o.lines[i]?.text === words.trim()) return
+    ctx.update({ onScreen: cleanOnScreen({ ...o, lines: o.lines.map((l, n) => (n === i ? { ...l, text: words } : l)) }, card.duration) ?? undefined })
+  }
 
   const creatorRow = card.creatorId ? ctx.ws?.creators.find(c => c.id === card.creatorId) : undefined
   const sceneRow = card.sceneId ? ctx.ws?.scenes.find(x => x.id === card.sceneId) : undefined
@@ -276,6 +287,7 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
         aspect: 'portrait',
         resolution: AD_RES,
         engine,
+        onScreen: card.onScreen,
       })
       ctx.refreshCredits()
       const url = data.components?.video?.videoUrl
@@ -288,7 +300,7 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
 
   function finished() {
     ctx.note(
-      "It's ready, and it's in your Library. My advice: **post this one as is first**, then change one thing at a time so you know what worked. I'd start with the hook, because that's what decides if people keep watching.",
+      `It's ready, and it's in your Library.${card.onScreen ? ' **Open it with its text**: the words are already placed, so check them and export. My advice: **post that version first**' : ' My advice: **post this one as is first**'}, then change one thing at a time so you know what worked. I'd start with the hook, because that's what decides if people keep watching.`,
       ['3 hooks to test against this one', 'Captions for TikTok and Instagram', 'Product photos for the shop page', 'When should I post this?'],
     )
   }
@@ -371,6 +383,24 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
               </dd>
             </> : null}
             {card.angle ? <><dt className="sx-st" style={{ '--i': 3 } as React.CSSProperties}>Angle</dt><dd className="sx-st" style={{ '--i': 3 } as React.CSSProperties}>{card.angle}</dd></> : null}
+            {card.onScreen ? <>
+              <dt className="sx-st" style={{ '--i': 3 } as React.CSSProperties}>Text</dt>
+              <dd className="sx-st sx-ost" style={{ '--i': 3 } as React.CSSProperties}>
+                {card.onScreen.lines.map((l, i) => (
+                  <div key={`${i}-${l.text}`}>
+                    <span contentEditable={!running} suppressContentEditableWarning spellCheck aria-label="Text on screen" onBlur={e => setLine(i, e.currentTarget.innerText)}>{l.text}</span>
+                    <small>{l.from}–{l.to}s</small>
+                    {!running ? <button type="button" className="sx-lnk" aria-label={`Remove “${l.text}”`} onClick={() => setLine(i, '')}>Remove</button> : null}
+                  </div>
+                ))}
+                {card.onScreen.subtitles ? (
+                  <div>
+                    <span>Subtitles</span><small>as they speak</small>
+                    {!running ? <button type="button" className="sx-lnk" aria-label="Remove subtitles" onClick={() => ctx.update({ onScreen: cleanOnScreen({ lines: card.onScreen?.lines }, card.duration) ?? undefined })}>Remove</button> : null}
+                  </div>
+                ) : null}
+              </dd>
+            </> : null}
             {magiOk ? <>
               <dt className="sx-st" style={{ '--i': 3 } as React.CSSProperties}>Engine</dt>
               <dd className="sx-st sx-eng" style={{ '--i': 3 } as React.CSSProperties}>
@@ -433,7 +463,7 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
                 <div className="sx-note">{card.duration}s · 9:16 · {card.creator}{card.creditsUsed ? ` · ${card.creditsUsed} credits used` : ''}</div>
                 <div className="row" style={{ marginTop: 6 }}>
                   <a className="sx-btn pri" href={card.videoUrl} download target="_blank" rel="noreferrer"><Svg d={IC.dl} />Download</a>
-                  <Link className="sx-btn" href="/editor"><Svg d={IC.cut} />Open in editor</Link>
+                  <Link className="sx-btn" href={editorLink(card.videoUrl, card.contentId)}><Svg d={IC.cut} />{card.onScreen ? 'Open with text' : 'Open in editor'}</Link>
                 </div>
                 <div className="row">
                   <button className="sx-btn" onClick={() => ctx.say('Captions for TikTok and Instagram for this ad', 'social')}>Captions</button>

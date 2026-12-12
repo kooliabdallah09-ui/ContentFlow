@@ -1,5 +1,7 @@
 // Shared shapes for the Spy engine (server + client).
 
+import type { OnScreenText } from '@/lib/on-screen-text'
+
 export type SpyPlatform = 'tiktok' | 'instagram' | 'meta'
 
 export interface SpyMetrics {
@@ -135,6 +137,8 @@ export interface SpyTeardown {
   remakeIdeas: string[]
   buyerQuestions: string[]       // what commenters ask / doubt: answer these in your ad
   scenes: SpyScene[]             // real shot timeline (deep teardown only)
+  onScreen?: OnScreenText | null // text laid over the video; only when it was watched
+  watchedBy?: string             // the Gemini model that watched it
   hadTranscript: boolean
   hadImage: boolean
   deep: boolean                  // had the real scene timeline + comments

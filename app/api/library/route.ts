@@ -26,7 +26,10 @@ export async function GET(request: NextRequest) {
     // still isn't present on every environment's schema. Selecting a non-
     // existent column throws PGRST204 and blows the whole endpoint. If you
     // need the name later, prefer to derive it from metadata.productName.
-    const { data: items, error } = await supabase
+    // ?id= returns just that one (the editor asks for an ad's on-screen text).
+    const id = request.nextUrl.searchParams.get('id')
+    if (id && !/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ items: [] })
+    let query = supabase
       .from('ugc_content')
       .select('id, content_type, storage_url, metadata, credit_cost, status, created_at')
       .eq('user_id', userId)
@@ -38,6 +41,8 @@ export async function GET(request: NextRequest) {
       .in('status', ['completed', 'generating', 'failed'])
       .order('created_at', { ascending: false })
       .limit(100)
+    if (id) query = query.eq('id', id)
+    const { data: items, error } = await query
 
     if (error) {
       console.error('[library] Supabase query error:', error)

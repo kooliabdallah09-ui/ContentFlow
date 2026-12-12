@@ -8,16 +8,20 @@ import { loadMedia, readAsset, type LoadedMedia } from '@/lib/editor/media'
 import { deleteDraft, loadDraft, saveDraft } from '@/lib/editor/storage'
 import { loadVideoBlob } from '@/lib/video-source'
 import { getSupabase } from '@/lib/auth'
+import { placeOnScreen, type OnScreenText } from '@/lib/on-screen-text'
+import { loadOnScreen } from './services'
 
 export type SaveState = 'saved' | 'saving' | 'failed'
 
 const hasContent = (p: Project) => p.video.length + p.text.length + p.over.length + p.voice.length + p.music.length > 0
 
-export function useEditorProject(videoUrl: string, aspect: Aspect, notify: (message: string) => void) {
+export function useEditorProject(videoUrl: string, aspect: Aspect, adId: string, notify: (message: string) => void) {
   const [history, setHistory] = useState<History<Project>>(() => createHistory(emptyProject(aspect)))
   const [live, setLive] = useState<Project | null>(null)
   const [ready, setReady] = useState(false)
   const [version, setVersion] = useState(0)
+  // The ad was planned with subtitles and this is the first time it's opened.
+  const [subtitles, setSubtitles] = useState<OnScreenText['subtitles']>(null)
   const [saveState, setSaveState] = useState<SaveState>('saved')
   const project = live ?? history.entries[history.index]
 
@@ -88,6 +92,17 @@ export function useEditorProject(videoUrl: string, aspect: Aspect, notify: (mess
           if (cancelled) return
           keep(asset, blob, url)
           start = { ...appendClip(start, asset).project, name: 'Video edit' }
+          if (adId) {
+            const plan = await loadOnScreen(adId).catch(err => {
+              console.warn('[editor] on-screen text', err)
+              notifyRef.current('The planned on-screen text couldn’t be loaded')
+              return null
+            })
+            if (plan) {
+              start = placeOnScreen(start, plan.text, plan.planned)
+              if (!cancelled) setSubtitles(plan.text.subtitles)
+            }
+          }
         }
       } catch (err) {
         console.warn('[editor] could not open', err)
@@ -99,7 +114,7 @@ export function useEditorProject(videoUrl: string, aspect: Aspect, notify: (mess
       setReady(true)
     })()
     return () => { cancelled = true }
-  }, [videoUrl, aspect, keep, commitHistory])
+  }, [videoUrl, aspect, adId, keep, commitHistory])
 
   /* ── Files known only by their web address (library music) ── */
   useEffect(() => {
@@ -149,7 +164,7 @@ export function useEditorProject(videoUrl: string, aspect: Aspect, notify: (mess
   const reset = useCallback(() => edit(p => emptyProject(p.aspect)), [edit])
 
   return {
-    project, projectRef, ready, version, saveState, media, keep,
+    project, projectRef, ready, subtitles, version, saveState, media, keep,
     edit, preview, commit, undo, redo, reset,
     canUndo: history.index > 0, canRedo: history.index < history.entries.length - 1,
   }
