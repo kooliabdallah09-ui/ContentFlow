@@ -58,11 +58,19 @@ export interface SpySignals {
   brandAds?: number             // Meta: ads this brand runs in the results (best one shown)
 }
 
+// What the quality check saw in the cover and caption (lib/spy/judge.ts).
+export interface SpyIdea {
+  score: number                 // 0-10: how much there is to copy
+  kind: string                  // tip, funny, story, look, demo, offer, catalogue, other
+  note: string                  // the idea in one line
+}
+
 export interface SpyRanked {
   item: SpyItem
   score: number                 // 0-100 within this scan
   tags: SpyTag[]
   signals: SpySignals
+  idea?: SpyIdea | null
   teardown?: SpyTeardown | null
 }
 
@@ -82,7 +90,7 @@ export interface SpyPatterns {
 export interface SpySourceStatus {
   ok: boolean
   count: number
-  dropped?: number              // removed as off topic
+  dropped?: number              // removed: off topic or nothing to copy
   via?: string
   error?: string
 }
@@ -113,7 +121,8 @@ export interface SpyQuery {
 // What a scan actually searches, chosen by a quick AI step from the niche
 // (and product) so the user sees and can trust what was looked at.
 export interface SpyPlan {
-  hashtags: string[]            // TikTok, without '#'
+  tiktokSearches?: string[]     // TikTok searches (missing in scans saved before 2026-12-12)
+  hashtags: string[]            // TikTok fallback, without '#'
   reelSearches: string[]        // Instagram keyword searches (organic Reels)
   metaTerms: string[]           // Ad Library keyword searches
 }

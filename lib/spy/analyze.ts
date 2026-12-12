@@ -52,6 +52,7 @@ export async function findPatterns(ranked: SpyRanked[], keywords: string[], prod
     `[${r.item.key}] score ${r.score} ${r.tags.join(', ')}`,
     describe(r),
     `Caption: ${clip(r.item.caption, 300) || '-'}`,
+    r.idea?.note ? `Idea: ${r.idea.note}` : '',
     r.item.ad?.bodies.length ? `Ad copy: ${clip(r.item.ad.bodies[0], 300)}` : '',
     transcripts[i] ? `Spoken: ${transcripts[i]}` : '',
   ].filter(Boolean).join('\n'))
@@ -90,7 +91,7 @@ Find what is actually working. Be concrete and plain (no marketing jargon). Only
   }
 }
 
-async function imageBlock(url: string | null): Promise<Anthropic.ImageBlockParam | null> {
+export async function imageBlock(url: string | null): Promise<Anthropic.ImageBlockParam | null> {
   if (!url) return null
   try {
     const ctrl = new AbortController()

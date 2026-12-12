@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { SpyItem, SpyTeardown } from '@/lib/spy/types'
+import type { SpyItem, SpyRanked, SpyTeardown } from '@/lib/spy/types'
 
 const m = vi.hoisted(() => ({ tiktok: vi.fn(), instagram: vi.fn(), meta: vi.fn(), patterns: vi.fn(), teardown: vi.fn(), cached: vi.fn(), plan: vi.fn(), saveScan: vi.fn() }))
 vi.mock('@/lib/spy/plan', () => ({ makePlan: m.plan }))
-vi.mock('@/lib/spy/relevance', () => ({ keepRelevant: async (items: SpyItem[]) => ({ items, dropped: 0 }) }))
+vi.mock('@/lib/spy/judge', () => ({ judge: async (ranked: SpyRanked[]) => ranked }))
 vi.mock('@/lib/spy/analyze', () => ({ findPatterns: m.patterns, teardown: m.teardown }))
 vi.mock('@/lib/spy/sources', () => ({ fetchTikTok: m.tiktok, fetchInstagram: m.instagram, fetchMeta: m.meta }))
 vi.mock('@/lib/spy/store', () => ({
@@ -53,7 +53,7 @@ async function scan(opts: { budget?: number; force?: boolean } = {}) {
 beforeEach(() => {
   vi.clearAllMocks()
   m.cached.mockResolvedValue(null); m.saveScan.mockResolvedValue(null)
-  m.plan.mockImplementation(async () => ({ hashtags: ['tshirt'], reelSearches: ['t shirt'], metaTerms: ['t-shirt'] }))
+  m.plan.mockImplementation(async () => ({ tiktokSearches: ['t shirt'], hashtags: ['tshirt'], reelSearches: ['t shirt'], metaTerms: ['t-shirt'] }))
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(console, 'log').mockImplementation(() => {})
   m.tiktok.mockResolvedValue({ items: [video('tiktok', 'a')], via: 'x' })
@@ -96,7 +96,7 @@ describe('spy credits', () => {
     expect(r.balance).toBe(95)
     expect(r.done).toMatchObject({ charged: 25, refunded: 0, saved: 20 })
     for (const f of [m.plan, m.tiktok, m.instagram, m.meta]) expect(f).not.toHaveBeenCalled()
-    expect(r.events[0]).toMatchObject({ type: 'plan', plan: { hashtags: ['saved term'], metaTerms: ['saved term'] } })
+    expect(r.events[0]).toMatchObject({ type: 'plan', plan: { tiktokSearches: ['saved term'], metaTerms: ['saved term'] } })
   })
 
   it('discounts only the platforms that were saved', async () => {
@@ -124,7 +124,7 @@ describe('spy credits', () => {
   it('looks up and saves a scan under the typed words, not the terms Claude picked', async () => {
     await scan()
     const looked = m.cached.mock.calls.map(c => c[1]).sort()
-    expect(looked).toEqual(['t shirts|instagram|FR', 't shirts|meta|FR', 't shirts|tiktok|FR'])
+    expect(looked).toEqual(['t shirts|instagram|FR|2', 't shirts|meta|FR|2', 't shirts|tiktok|FR|2'])
     for (const c of m.saveScan.mock.calls) expect(looked).toContain(c[2])
     expect(m.saveScan).toHaveBeenCalled()
   })

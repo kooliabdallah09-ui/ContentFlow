@@ -9,6 +9,8 @@ import type { SpyPatterns, SpyPlan, SpyPlatform, SpyRanked, SpyTeardown } from '
 export const PLATFORM_LABEL: Record<SpyPlatform, string> = { tiktok: 'TikTok', instagram: 'Instagram Reel', meta: 'Meta ad' }
 export const PLATFORM_NAME: Record<SpyPlatform, string> = { tiktok: 'TikTok', instagram: 'Reels', meta: 'Meta ads' }
 export const ALL_PLATFORMS: SpyPlatform[] = ['tiktok', 'instagram', 'meta']
+// Meta ads are opt-in: mostly plain product shots, and over half a scan's cost.
+export const DEFAULT_PLATFORMS: SpyPlatform[] = ['tiktok', 'instagram']
 export const COUNTRIES = ['FR', 'US', 'GB', 'DE', 'ES', 'IT', 'BE', 'CA']
 
 export const fmt = (v: number | null | undefined) =>

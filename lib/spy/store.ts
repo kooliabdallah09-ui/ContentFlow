@@ -19,7 +19,7 @@ function warn(where: string, e: { code?: string; message?: string } | null) {
 }
 
 interface ScanRow {
-  id: string; query: SpyQuery; results: Array<{ key: string; score: number; tags: SpyRanked['tags']; signals: SpyRanked['signals'] }>
+  id: string; query: SpyQuery; results: Array<{ key: string; score: number; tags: SpyRanked['tags']; signals: SpyRanked['signals']; idea?: SpyRanked['idea'] }>
   patterns: SpyPatterns | null; sources: SpyScan['sources']; created_at: string
 }
 
@@ -32,7 +32,7 @@ async function hydrate(db: SupabaseClient, row: ScanRow, cached: boolean): Promi
   const results: SpyRanked[] = []
   for (const r of row.results) {
     const d = byKey.get(r.key)
-    if (d) results.push({ item: d.data as SpyItem, score: r.score, tags: r.tags, signals: r.signals, teardown: (d.teardown as SpyTeardown) ?? null })
+    if (d) results.push({ item: d.data as SpyItem, score: r.score, tags: r.tags, signals: r.signals, idea: r.idea ?? null, teardown: (d.teardown as SpyTeardown) ?? null })
   }
   return { id: row.id, query: row.query, createdAt: row.created_at, cached, results, patterns: row.patterns, sources: row.sources ?? {} }
 }
@@ -107,7 +107,7 @@ export async function saveScan(
   if (missing) return null
   const { data, error } = await db.from('spy_scans').insert({
     user_id: userId, query_key: queryKey, query, patterns, sources,
-    results: ranked.map(r => ({ key: r.item.key, score: r.score, tags: r.tags, signals: r.signals })),
+    results: ranked.map(r => ({ key: r.item.key, score: r.score, tags: r.tags, signals: r.signals, idea: r.idea ?? null })),
   }).select('id, created_at').single()
   if (error) { warn('saveScan', error); return null }
   return data

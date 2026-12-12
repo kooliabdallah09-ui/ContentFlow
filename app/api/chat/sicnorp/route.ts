@@ -8,7 +8,7 @@ import { chargeCredits, type Charge } from '@/lib/deduct-credits'
 import { canAccessMagi, isAdminEmail } from '@/lib/pov-access'
 import { cleanOnScreen, LOOKS, PLACES, SIZES } from '@/lib/on-screen-text'
 import { cleanCountry, cleanKeywords } from '@/lib/spy/input'
-import { ALL_PLATFORMS, COUNTRIES } from '@/lib/spy/view'
+import { ALL_PLATFORMS, COUNTRIES, DEFAULT_PLATFORMS } from '@/lib/spy/view'
 import { loadWorkspace, formatWorkspace, type Workspace } from '@/lib/sicnorp-workspace'
 
 // Sicnorp's brain. Takes the chat so far and answers with a few sentences of
@@ -232,12 +232,12 @@ const TOOLS: Anthropic.Tool[] = [
 // Live Spy scans, only for accounts the Spy is open to (lib/spy/auth.ts).
 const SPY_TOOL: Anthropic.Tool = {
   name: 'propose_spy_scan',
-  description: 'Look at what is really working right now in a niche: trending TikToks, Instagram Reels and Meta ads brands keep paying for, with the patterns behind them. Shows a card; the user presses its button to run it (about a minute).',
+  description: 'Look at what is really working right now in a niche: recent TikToks and Instagram Reels people really like, with the patterns behind them (and Meta ads, on request). Shows a card; the user presses its button to run it (about a minute).',
   input_schema: {
     type: 'object',
     properties: {
       keywords: { type: 'array', minItems: 1, maxItems: 2, items: { type: 'string' }, description: 'The BROAD product category as shoppers say it, 1-3 words each: "t shirts", "oversized tee", "skincare serum". Never the product\'s name, print, colour, theme or brand: narrow words find nothing useful.' },
-      platforms: { type: 'array', items: { type: 'string', enum: [...ALL_PLATFORMS] }, description: 'Leave out for all three. instagram = Reels, meta = Facebook/Instagram ads.' },
+      platforms: { type: 'array', items: { type: 'string', enum: [...ALL_PLATFORMS] }, description: 'Leave out for TikTok and Reels, the default. instagram = Reels. meta = Facebook/Instagram ads: add it only when the user asks about ads or competitors\' ads.' },
       country: { type: 'string', enum: COUNTRIES, description: 'where their buyers are, if you can tell; FR otherwise' },
       productId: { type: 'string', description: 'the saved product the advice should be for' },
       why: { type: 'string', description: 'one short sentence: what you want to learn from this scan' },
@@ -247,7 +247,7 @@ const SPY_TOOL: Anthropic.Tool = {
 }
 const SPY_ON = `
 THE SPY (open on this account)
-- propose_spy_scan finds real TikToks, Reels and Meta ads that are working now. Use it when they ask what's working, what's trending, what competitors do, or for ideas based on real examples; suggest it (in words) when they're stuck for angles. It costs credits, so the user starts it: don't offer it every time, and not again for a niche already scanned in this chat.
+- propose_spy_scan finds real TikToks and Reels that are working now, and Meta ads when they ask for ads. Use it when they ask what's working, what's trending, what competitors do, or for ideas based on real examples; suggest it (in words) when they're stuck for angles. It costs credits, so the user starts it: don't offer it every time, and not again for a niche already scanned in this chat.
 - The niche to scan is the category of what they SELL: the chat's product, else the first saved product (the one used last). The brand profile can be out of date; when it describes another business than the products, trust the products, scan those, and say in a few words which product you picked.
 - show_spy is only their own saved watchlist of competitor ads.
 - Once a scan note is in the history, it is real evidence: use it. Name the pattern or the video, say what to take from it and what to change for THEIR product, and you may quote the numbers in the note (only those). Adapt the idea, never copy a video's words or shots.`
@@ -369,7 +369,7 @@ function toCard(name: string, input: any, ws: Workspace): Card | null {
       const country = cleanCountry(input.country)
       return {
         type: 'spy-scan', keywords,
-        platforms: picked.length ? picked : [...ALL_PLATFORMS],
+        platforms: picked.length ? picked : [...DEFAULT_PLATFORMS],
         country: COUNTRIES.includes(country) ? country : 'FR',
         productId: ws.products.find(p => p.id === input.productId)?.id,
         why: str(input.why, 240) || undefined,

@@ -15,15 +15,16 @@ import type { Charge } from '@/lib/deduct-credits'
 import { findPatterns, teardown } from './analyze'
 import { makePlan } from './plan'
 import { platformShare, savedDiscount, SPY_BREAKDOWN_CR, SPY_SCAN_CR } from './pricing'
-import { keepRelevant } from './relevance'
-import { collapseBrands, mixPlatforms, queryKey, rank } from './score'
+import { judge } from './judge'
+import { collapseBrands, limitCreators, mixPlatforms, queryKey, rank, withoutBait } from './score'
 import { fetchInstagram, fetchMeta, fetchTikTok } from './sources'
 import { cachedScan, cachedTeardowns, getTeardown, previousSnapshots, saveItems, saveScan, saveTeardown } from './store'
 import type { SpyPatterns, SpyPlan, SpyPlatform, SpyProduct, SpyRanked, SpyScan, SpySourceStatus, SpyTeardown } from './types'
 
-const MAX_RESULTS = 40
-// Per term, on Apify: TikTok 3 x 15 (~$0.23), Reels 2 x 20 (~$0.07), Meta 2 x 15 (~$0.17).
-const PER_TERM: Record<SpyPlatform, number> = { tiktok: 15, instagram: 20, meta: 15 }
+const MAX_RESULTS = 24
+// Per term, on Apify. TikTok's is for the hashtag fallback; its search is ~$0.03
+// for 100 videos, Reels 4 x 35 (up to $0.10), Meta 2 x 15 (~$0.17).
+const PER_TERM: Record<SpyPlatform, number> = { tiktok: 15, instagram: 35, meta: 15 }
 // The route is killed at 300s, which would skip refunds. Stop waiting before.
 const BUDGET_MS = 280_000
 
@@ -48,11 +49,12 @@ export interface ScanInput {
   force: boolean
 }
 
-const PLAN_FIELD = { tiktok: 'hashtags', instagram: 'reelSearches', meta: 'metaTerms' } as const
+const PLAN_FIELD = { tiktok: 'tiktokSearches', instagram: 'reelSearches', meta: 'metaTerms' } as const
 
+// The "|2" marks scans made with the 2026-12-12 search and quality check.
 // Saved scans are found by what the user typed, not by the search terms: Claude
 // picks slightly different terms each time, so those would rarely match.
-const scanKey = (niche: string[], platform: SpyPlatform, country: string) => queryKey(niche, [platform], country)
+const scanKey = (niche: string[], platform: SpyPlatform, country: string) => `${queryKey(niche, [platform], country)}|2`
 
 async function savedScans(db: SupabaseClient, input: ScanInput): Promise<Map<SpyPlatform, SpyScan>> {
   const map = new Map<SpyPlatform, SpyScan>()
@@ -67,31 +69,30 @@ async function savedScans(db: SupabaseClient, input: ScanInput): Promise<Map<Spy
 async function scanPlatform(
   db: SupabaseClient, userId: string, platform: SpyPlatform, plan: SpyPlan, niche: string[], country: string,
 ): Promise<PlatformResult> {
-  const terms = plan[PLAN_FIELD[platform]]
+  const terms = plan[PLAN_FIELD[platform]] ?? []
   const key = scanKey(niche, platform, country)
   const started = Date.now()
   let items, via
   if (platform === 'tiktok') {
-    const r = await fetchTikTok(terms, plan.reelSearches, country, PER_TERM.tiktok)
+    const r = await fetchTikTok(plan.hashtags, terms, country, PER_TERM.tiktok)
     items = r.items
     via = r.via
   } else if (platform === 'instagram') {
     items = await fetchInstagram(terms, PER_TERM.instagram)
-    via = 'Apify Instagram search'
+    via = 'Apify Reels search'
   } else {
     const r = await fetchMeta(terms, country, PER_TERM.meta)
     items = r.items
     via = r.via
   }
-  const checked = await keepRelevant(items, niche)
-  items = checked.items
-  const source: SpySourceStatus = { ok: true, count: items.length, dropped: checked.dropped, via }
   const now = new Date()
-  if (!items.length) return { results: [], source, cached: false, createdAt: now.toISOString() }
+  if (!items.length) return { results: [], source: { ok: true, count: 0, via }, cached: false, createdAt: now.toISOString() }
 
   // Previous snapshots BEFORE saving today's, or measured growth would be 0.
   const prev = await previousSnapshots(db, items.map(i => i.key))
-  const ranked = collapseBrands(rank(items, now.getTime(), prev)).slice(0, MAX_RESULTS)
+  // Best numbers first, then the quality check on those.
+  const ranked = (await judge(withoutBait(limitCreators(collapseBrands(rank(items, now.getTime(), prev)))), niche)).slice(0, MAX_RESULTS)
+  const source: SpySourceStatus = { ok: true, count: ranked.length, dropped: items.length - ranked.length, via }
   await saveItems(db, items, now)
   const tds = await cachedTeardowns(db, ranked.map(r => r.item.key))
   for (const r of ranked) r.teardown = tds.get(r.item.key) ?? null

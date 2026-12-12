@@ -170,13 +170,6 @@ describe('reels, mixing and relevance', () => {
     expect(mixed).toHaveLength(6)
   })
 
-  it('reads only valid indexes from the relevance reply', async () => {
-    const { parseDrops } = await import('@/lib/spy/relevance')
-    expect([...parseDrops('Sure: {"off": [0, 2, 99, "x", -1]}', 3)]).toEqual([0, 2])
-    expect(parseDrops('{"off": []}', 3).size).toBe(0)
-    expect([...parseDrops('0. {brand} tee, keep\n1. motorbike, remove\n{"off": [1]}', 3)]).toEqual([1])
-  })
-
   it('never leaves half an emoji when cutting text', async () => {
     const { clip } = await import('@/lib/spy/text')
     expect(clip('ab🔥', 3)).toBe('ab')
@@ -217,5 +210,60 @@ describe('data source', () => {
     expect(meta.items.map(i => i.key)).toEqual(['meta:2'])
     expect(new Set(hosts)).toEqual(new Set(['api.apify.com']))
     vi.unstubAllGlobals(); vi.unstubAllEnvs()
+  })
+})
+
+describe('finding videos worth copying', () => {
+  it('pushes down views that look paid for', () => {
+    const ranked = rank([tt('paid', 18_000_000, 300_000, 24 * 10, { likes: 40_000 }), tt('loved', 600_000, 20_000, 24 * 10, { likes: 90_000 })], NOW)
+    expect(ranked[0].item.externalId).toBe('loved')
+  })
+
+  it('spots "comment LINK" posts, not ordinary captions', async () => {
+    const { isLinkBait, withoutBait } = await import('@/lib/spy/score')
+    for (const c of ['Follow & Comment “Tees” 🔗', 'Comment for link', 'comment "SHOP" for the links', 'Dm for order 812', 'Comment for the tee links 🔗']) expect(isLinkBait(c), c).toBe(true)
+    for (const c of ['Replying to a comment: how I style it', 'shop the look in bio', 'let me know in the comments which one', 'the tutorial on how I styled my shirt']) expect(isLinkBait(c), c).toBe(false)
+    const list = rank([tt('a', 100_000, 10_000, 48), { ...tt('b', 900_000, 1_000, 48), caption: 'Comment LINK for link' }], NOW)
+    expect(withoutBait(list, 1).map(r => r.item.externalId)).toEqual(['a'])
+    expect(withoutBait(list, 5).map(r => r.item.externalId)).toEqual(['a', 'b'])
+  })
+
+  it('keeps two videos per creator and one copy of a repost', async () => {
+    const { limitCreators, mixPlatforms } = await import('@/lib/spy/score')
+    const by = (id: string) => ({ ...tt(id, 100_000, 1_000, 48), author: 'same' })
+    expect(limitCreators(rank([by('1'), by('2'), by('3')], NOW))).toHaveLength(2)
+    const caption = 'A pretty comprehensive guide to the perfect oversized tee'
+    const reel: SpyItem = { ...tt('r', 90_000, 1_000, 48), key: 'instagram:r', platform: 'instagram', caption: caption + ' 🔥' }
+    expect(mixPlatforms(rank([{ ...tt('t', 100_000, 1_000, 48), caption }, reel], NOW))).toHaveLength(1)
+  })
+
+  it('reads verdicts and ignores notes given to the wrong creator', async () => {
+    const { parseVerdicts } = await import('@/lib/spy/judge')
+    const v = parseVerdicts('Here: [{"n":0,"by":"@Ann_","on":true,"idea":14,"kind":"tip","note":"x"},{"n":1,"by":"ann","on":true,"idea":5,"kind":"tip","note":"y"},{"n":7,"by":"ann","idea":5}]', ['ann', 'bob'])
+    expect([...v.keys()]).toEqual([0])
+    expect(v.get(0)!.idea).toEqual({ score: 10, kind: 'tip', note: 'x' })
+  })
+
+  it('drops off-niche and dull videos but keeps one people clearly loved', async () => {
+    const { applyVerdicts } = await import('@/lib/spy/judge')
+    const ranked = rank(Array.from({ length: 12 }, (_, i) => tt(`v${i}`, 1_000_000 - i * 50_000, 5_000, 48)), NOW).map((r, i) => ({ ...r, score: 95 - i * 5 }))
+    const idea = (score: number, kind = 'look') => ({ on: true, idea: { score, kind, note: '' } })
+    const v = new Map(ranked.map((_, i) => [i, idea(6, i % 2 ? 'tip' : 'story')]))
+    v.set(0, idea(2)); v.set(1, { ...idea(9), on: false }); v.set(11, idea(2))
+    const kept = applyVerdicts(ranked, v)
+    const keys = kept.map(r => r.item.key)
+    expect(keys).toContain(ranked[0].item.key)
+    expect(keys).not.toContain(ranked[1].item.key)
+    expect(keys).not.toContain(ranked[11].item.key)
+    expect(kept.map(r => r.score)).toEqual([...kept.map(r => r.score)].sort((a, b) => b - a))
+  })
+
+  it('reads the new search scrapers and skips photo posts', async () => {
+    const { normalizeTikTokSearch, normalizeTikTokSearch2, normalizeReelsSearch } = await import('@/lib/spy/sources')
+    const a = normalizeTikTokSearch({ id: '1', title: 'tee', views: 10, likes: 2, bookmarks: 3, channel: { username: 'bob', followers: 5 }, uploadedAt: 1_790_000_000, video: { cover: 'https://x/c.jpeg', duration: 9 }, postPage: 'https://www.tiktok.com/@bob/video/1', hashtags: [null, 'tee'] })!
+    expect(a).toMatchObject({ key: 'tiktok:1', author: 'bob', authorFollowers: 5, thumb: 'https://x/c.jpeg', hashtags: ['tee'], metrics: { views: 10, saves: 3 } })
+    expect(normalizeTikTokSearch({ id: '1', views: 10, postPage: 'https://www.tiktok.com/@bob/photo/1' })).toBeNull()
+    expect(normalizeTikTokSearch2({ id: '1', plays: 10, author: 'bob', desc: 'tee', createdAt: '2026-11-03T23:32:28Z' })).toMatchObject({ key: 'tiktok:1', author: 'bob', metrics: { views: 10 } })
+    expect(normalizeReelsSearch({ shortCode: 'Ab', plays: 10, likes: 0, authorUsername: 'bob' })).toMatchObject({ key: 'instagram:Ab', metrics: { views: 10, likes: null } })
   })
 })

@@ -16,7 +16,7 @@ import { useCredits } from '@/lib/useCredits'
 import { SPY_BREAKDOWN_CR, SPY_SCAN_CR } from '@/lib/spy/pricing'
 import { mixPlatforms } from '@/lib/spy/score'
 import type { SpyPatterns, SpyPlan, SpyPlatform, SpyProduct, SpyRanked, SpyTeardown } from '@/lib/spy/types'
-import { ago, ALL_PLATFORMS, COUNTRIES, fmt, loadLastScan, PLATFORM_LABEL, PLATFORM_NAME, readScan, remakeRequest, saveLastScan, scanQuery, statLine, type SavedScan, type StreamEvent } from '@/lib/spy/view'
+import { ago, ALL_PLATFORMS, COUNTRIES, DEFAULT_PLATFORMS, fmt, loadLastScan, PLATFORM_LABEL, PLATFORM_NAME, readScan, remakeRequest, saveLastScan, scanQuery, statLine, type SavedScan, type StreamEvent } from '@/lib/spy/view'
 
 type Filter = 'all' | SpyPlatform
 type Step = { state: 'idle' | 'loading' | 'done' | 'error'; count?: number; dropped?: number; error?: string }
@@ -57,7 +57,7 @@ export default function Trending({ token, onRemake }: {
 }) {
   const [allowed, setAllowed] = useState<boolean | null>(null)
   const [keywords, setKeywords] = useState('')
-  const [platforms, setPlatforms] = useState<SpyPlatform[]>(ALL_PLATFORMS)
+  const [platforms, setPlatforms] = useState<SpyPlatform[]>(DEFAULT_PLATFORMS)
   const [country, setCountry] = useState('FR')
   const [products, setProducts] = useState<Product[]>([])
   const [productId, setProductId] = useState<string | null>(null)
@@ -101,7 +101,9 @@ export default function Trending({ token, onRemake }: {
       {
         const saved = loadLastScan()
         if (saved) {
-          setKeywords(saved.keywords); setCountry(saved.country); setPlatforms(saved.platforms)
+          setKeywords(saved.keywords); setCountry(saved.country)
+          // Scans from before Meta ads became opt-in had it on without asking.
+          setPlatforms(saved.plan && !saved.plan.tiktokSearches ? DEFAULT_PLATFORMS : saved.platforms)
           setProductId(saved.productId); setPlan(saved.plan); setResults(saved.results)
           setPatterns(saved.patterns); setTds(saved.tds ?? {}); setCreatedAt(saved.createdAt)
           tdProduct.current = saved.productId
@@ -324,8 +326,8 @@ export default function Trending({ token, onRemake }: {
         )}
         {plan && (
           <span className="spt-plan" title="What the last search looked at">
-            {plan.hashtags.map(h => <span key={h}>#{h}</span>)}
-            {[...new Set([...plan.reelSearches, ...plan.metaTerms])].map(t => <span key={t}>“{t}”</span>)}
+            {!plan.tiktokSearches && plan.hashtags.map(h => <span key={h}>#{h}</span>)}
+            {[...new Set([...(plan.tiktokSearches ?? []), ...plan.reelSearches, ...plan.metaTerms])].map(t => <span key={t}>“{t}”</span>)}
           </span>
         )}
       </div>
@@ -339,7 +341,7 @@ export default function Trending({ token, onRemake }: {
               <li key={pf} className={st.state}>
                 {PLATFORM_NAME[pf]}
                 {st.state === 'loading' && ' · searching, up to 2 min'}
-                {st.state === 'done' && ` · ${st.count} found${st.dropped ? `, ${st.dropped} off-topic removed` : ''}`}
+                {st.state === 'done' && ` · ${st.count} found${st.dropped ? `, ${st.dropped} weak or off-topic removed` : ''}`}
                 {st.state === 'error' && ` · didn't answer: ${st.error}`}
               </li>
             )
@@ -352,7 +354,7 @@ export default function Trending({ token, onRemake }: {
       ) : !scan ? (
         <div className="spy-empty">
           <h2>Find what&apos;s working in your niche</h2>
-          <p>Type a few words about what you sell. You get the TikToks and Reels growing fastest and the ads brands keep paying for, and why the best one works. A scan costs {SPY_SCAN_CR} credits, with the top breakdown included. Each extra breakdown is {SPY_BREAKDOWN_CR}.</p>
+          <p>Type a few words about what you sell. You get recent TikToks and Reels people really like, the idea behind each one, and why the best one works. Turn on Meta ads to also see the ads brands keep paying for. A scan costs {SPY_SCAN_CR} credits, with the top breakdown included. Each extra breakdown is {SPY_BREAKDOWN_CR}.</p>
         </div>
       ) : (
         <>
@@ -414,7 +416,7 @@ export default function Trending({ token, onRemake }: {
               <div className="spy-top-body">
                 <div className="spy-top-who">{top.item.platform !== 'meta' ? '@' : ''}{top.item.author}<span> · {PLATFORM_LABEL[top.item.platform]}</span></div>
                 <div className="spy-top-hook">
-                  {(() => { const td = tds[top.item.key]; return typeof td === 'object' && td.hook ? `“${td.hook.slice(0, 140)}”` : (top.item.caption.slice(0, 140) || '—') })()}
+                  {(() => { const td = tds[top.item.key]; return typeof td === 'object' && td.hook ? `“${td.hook.slice(0, 140)}”` : (top.idea?.note || top.item.caption.slice(0, 140) || '—') })()}
                 </div>
                 {top.tags.length > 0 && <div className="spt-tags">{top.tags.map(t => <span key={t}>{t}</span>)}</div>}
                 <div className="spy-stats">{stats(top).map(([l, v, h]) => <div key={l} title={h}><small>{l}</small><b>{v}</b></div>)}</div>
@@ -435,6 +437,7 @@ export default function Trending({ token, onRemake }: {
                     {r.tags[0] && <span className="spt-tag1">{r.tags[0]}</span>}
                   </div>
                   <div className="spy-vt">{r.item.platform !== 'meta' ? '@' : ''}{r.item.author}</div>
+                  {r.idea?.note && <div className="spt-idea">{r.idea.note}</div>}
                   <div className="spy-vs">{statLine(r)}</div>
                 </button>
               ))}
@@ -474,6 +477,7 @@ export default function Trending({ token, onRemake }: {
 
               <div className="spy-stats">{stats(open).map(([l, v, h]) => <div key={l} title={h}><small>{l}</small><b>{v}</b></div>)}</div>
 
+              {open.idea?.note && typeof openTd !== 'object' && <p className="spt-idea big">{open.idea.note}</p>}
               {open.item.caption && <p className="spy-d-hint">{open.item.caption.slice(0, 400)}</p>}
 
               {typeof openTd === 'object' ? (
@@ -565,6 +569,8 @@ export default function Trending({ token, onRemake }: {
         .spt-filter { margin-top: 20px; }
         .spt-tags { display: flex; gap: 5px; flex-wrap: wrap; }
         .spt-tags span { font-size: 11.5px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); color: var(--ink-3); }
+        .spt-idea { margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--ink-2); text-align: left; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+        .spt-idea.big { font-size: 14.5px; margin: 0 0 12px; -webkit-line-clamp: unset; }
         .spt-tag1 { position: absolute; bottom: 8px; left: 8px; font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--surface); color: var(--ink); }
         .spt-d-top { display: flex; gap: 16px; margin-bottom: 16px; }
         .spt-d-top .spy-d-media { margin: 0; flex-shrink: 0; width: 130px; }

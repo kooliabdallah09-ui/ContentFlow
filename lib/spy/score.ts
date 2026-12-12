@@ -6,6 +6,7 @@
 //                 two scans when we have seen the video before
 //   engagement    (likes + 2·comments + 3·shares + 2·saves) / views
 //   outlier       views / followers: a small account with huge views = breakout
+//   paid reach    many views, almost no likes: pushed far down (looksPaid)
 //   reach         log views, so a 5K-view video with great ratios can't beat
 //                 a 1.5M one (seen in the first real scan)
 // Videos older than FRESH_DAYS are tagged Evergreen, scored at 60% and listed
@@ -23,9 +24,9 @@ export interface Snapshot { t: string; views: number | null; likes: number | nul
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
-// Instagram search surfaces slower-burning posts: of 23 relevant Reels in the
-// first test none was under 60 days old, about half were under 180.
-export const FRESH_DAYS: Record<'tiktok' | 'instagram', number> = { tiktok: 60, instagram: 180 }
+// Also the age limit of the searches (sources.ts), so Evergreen only shows up
+// when a fallback source was used.
+export const FRESH_DAYS: Record<'tiktok' | 'instagram', number> = { tiktok: 92, instagram: 182 }
 const SAVES_MIN = 0.03 // TikTok saves/views; ~1% is ordinary, 3%+ is "people keep this"
 
 const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
@@ -57,7 +58,7 @@ export function signalsFor(item: SpyItem, now: number, prev?: Snapshot | null): 
 
   // No like count (hidden on Instagram) means no fair engagement rate.
   const engagement = views && views > 0 && item.metrics.likes != null
-    ? (n(item.metrics.likes) + 2 * n(item.metrics.comments) + 3 * n(item.metrics.shares) + 2 * n(item.metrics.saves)) / views
+    ? (n(item.metrics.likes) + (isLinkBait(item.caption) ? 0 : 2 * n(item.metrics.comments)) + 3 * n(item.metrics.shares) + 2 * n(item.metrics.saves)) / views
     : null
   const outlier = views != null && item.authorFollowers != null ? views / Math.max(item.authorFollowers, 1000) : null
 
@@ -85,6 +86,24 @@ function weighted(parts: Array<[number | null, number[], number]>): number {
 }
 
 const isEvergreen = (i: SpyItem, s: SpySignals) => i.platform !== 'meta' && (s.ageHours ?? 0) > FRESH_DAYS[i.platform] * 24
+
+// Real hits get liked by 3-20% of viewers. Plenty of views with almost no likes
+// is what a promoted product clip looks like (18M views, 0.2% liked, in a real
+// scan), and those must not top a list of what people enjoy.
+export const looksPaid = (i: SpyItem) =>
+  i.platform !== 'meta' && i.metrics.likes != null && (i.metrics.views ?? 0) >= 50_000 && i.metrics.likes / (i.metrics.views ?? 1) < 0.012
+
+// "Comment LINK and I'll DM you": affiliate pages buying comments. Their
+// comment counts say nothing, and there is rarely an idea in the video.
+export const isLinkBait = (caption: string) =>
+  /\bcomment\b.{0,30}\b(links?|shop|details|price|dm)\b|\bcomment\b\s*(me\s+|us\s+)?[“”"'‘’~*]|\bdm\b.{0,15}\b(to|for) (order|price|buy)\b/i.test(caption)
+
+// Gone when enough other videos are left, else last.
+export function withoutBait(ranked: SpyRanked[], enough = 10): SpyRanked[] {
+  const bait = (r: SpyRanked) => r.item.platform !== 'meta' && isLinkBait(r.item.caption)
+  const clean = ranked.filter(r => !bait(r))
+  return clean.length >= enough ? clean : [...clean, ...ranked.filter(bait).map(r => ({ ...r, score: Math.round(r.score * 0.5) }))]
+}
 
 function organicTags(item: SpyItem, s: SpySignals, vphTop: number, savesTop: number): SpyTag[] {
   const tags: SpyTag[] = []
@@ -142,12 +161,12 @@ export function rank(
     organic.forEach((item, i) => {
       const s = sig[i]
       const base = weighted([
-        [log(s.viewsPerHour), vph, 0.35],
-        [s.outlier == null ? null : log(s.outlier), out_, 0.25],
-        [log(item.metrics.views), reach, 0.20],
-        [s.engagement, eng, 0.20],
+        [log(s.viewsPerHour), vph, 0.25],
+        [s.outlier == null ? null : log(s.outlier), out_, 0.20],
+        [log(item.metrics.views), reach, 0.25],
+        [s.engagement, eng, 0.30],
       ])
-      const score = Math.round(base * (isEvergreen(item, s) ? 0.6 : 1))
+      const score = Math.round(base * (isEvergreen(item, s) ? 0.6 : 1) * (looksPaid(item) ? 0.4 : 1))
       out.push({ item, score, tags: organicTags(item, s, vphTop, savesTop), signals: s })
     })
   }
@@ -179,7 +198,20 @@ export function rank(
 // Mixed list for the "All" tab. Scores are percentiles within a platform, so
 // they can't be compared across platforms; take turns instead, organic first,
 // so ads never crowd out normal videos. Fresh before Evergreen.
-export function mixPlatforms(rs: SpyRanked[]): SpyRanked[] {
+// Creators post the same video on TikTok and Instagram: keep the better one.
+function dropReposts(ranked: SpyRanked[]): SpyRanked[] {
+  const seen = new Set<string>()
+  return [...ranked].sort((a, b) => b.score - a.score).filter(r => {
+    const text = r.item.caption.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 50)
+    if (r.item.platform === 'meta' || text.length < 25) return true
+    if (seen.has(text)) return false
+    seen.add(text)
+    return true
+  })
+}
+
+export function mixPlatforms(all: SpyRanked[]): SpyRanked[] {
+  const rs = dropReposts(all)
   const turns = (list: SpyRanked[]) => {
     const queues = (['tiktok', 'instagram', 'meta'] as const)
       .map(p => list.filter(r => r.item.platform === p).sort((a, b) => b.score - a.score))
@@ -208,6 +240,17 @@ export function collapseBrands(ranked: SpyRanked[]): SpyRanked[] {
     out.push({ ...r, tags, signals: { ...r.signals, brandAds: n } })
   }
   return out
+}
+
+// One creator can't fill the list.
+export function limitCreators(ranked: SpyRanked[], max = 2): SpyRanked[] {
+  const seen = new Map<string, number>()
+  return ranked.filter(r => {
+    if (r.item.platform === 'meta') return true
+    const c = (seen.get(r.item.author) ?? 0) + 1
+    seen.set(r.item.author, c)
+    return c <= max
+  })
 }
 
 // Normalize keywords so "Skincare, serum" and "serum,skincare " share a cache key.

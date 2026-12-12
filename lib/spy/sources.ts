@@ -1,10 +1,13 @@
 // Where Spy items come from.
 //
-// TikTok  — Apify "clockworks/tiktok-scraper": hashtag feeds.
-//           Subtitles are requested ("only when present", no extra charge) so
-//           teardowns get a transcript without paying for speech-to-text.
-// Reels   — Apify "apify/instagram-hashtag-scraper" in keyword-search mode:
-//           organic Instagram Reels, with view counts and a few comments.
+// TikTok  — Apify "xmolodtsov/tiktok-search-scraper": several searches, last 3
+//           months only. $0.0003 a video, so we can look at 100 and keep the
+//           best. If it fails: "clockworks/tiktok-scraper" hashtag feeds, which
+//           are all-time hits (16 of 17 were months or years old) at $0.0037.
+// Reels   — Apify "deepmine/instagram-reels-search": keyword search with an age
+//           and a views limit, $0.00075 a reel. English searches only: it
+//           finds nothing for most French ones. If it fails: Apify's own
+//           hashtag scraper in keyword mode ($0.0026, any age).
 // Meta    — the official Ad Library API when META_AD_LIBRARY_TOKEN is set (a
 //           user token from an ID-verified Facebook account; the app token is
 //           refused). Otherwise Apify "apify/facebook-ads-scraper" on an Ad
@@ -21,6 +24,9 @@ import { clip } from './text'
 import type { SpyItem } from './types'
 
 const APIFY = 'https://api.apify.com/v2'
+const TIKTOK_SEARCH_ACTOR = process.env.APIFY_SPY_TIKTOK_SEARCH_ACTOR || 'xmolodtsov~tiktok-search-scraper'
+const TIKTOK_SEARCH_ACTOR_2 = process.env.APIFY_SPY_TIKTOK_SEARCH_ACTOR_2 || 'deepmine~tiktok-search-api'
+const REELS_SEARCH_ACTOR = process.env.APIFY_SPY_REELS_SEARCH_ACTOR || 'deepmine~instagram-reels-search'
 const TIKTOK_ACTOR = process.env.APIFY_SPY_TIKTOK_ACTOR || 'clockworks~tiktok-scraper'
 const META_ACTOR = process.env.APIFY_SPY_META_ACTOR || 'apify~facebook-ads-scraper'
 const INSTAGRAM_ACTOR = process.env.APIFY_SPY_INSTAGRAM_ACTOR || 'apify~instagram-hashtag-scraper'
@@ -119,7 +125,88 @@ export function normalizeTikTok(r: Raw): SpyItem | null {
   }
 }
 
-// Tested 2026-12-11: video *search* returned mostly hours-old, low-view,
+// Tested 2026-12-12 on "t shirts": relevance order + a date limit found real
+// breakouts (7.3M views, 22% liked, from a 3K account). Sorting by "most liked"
+// instead returned accounts trading likes with a pasted spam caption, so we
+// take TikTok's own order and rank ourselves.
+export function normalizeTikTokSearch(r: Raw): SpyItem | null {
+  const id = str(r.id)
+  const url = str(r.postPage)
+  if (!id || r.views == null || url?.includes('/photo/')) return null
+  const subs: Raw[] = Array.isArray(r.subtitleInformation) ? r.subtitleInformation : []
+  const sub = subs.find(x => !x.is_auto_generated || x.language_code === 'eng') ?? subs[0]
+  return {
+    key: `tiktok:${id}`,
+    platform: 'tiktok',
+    externalId: id,
+    url: url ?? (str(r.channel?.username) ? `https://www.tiktok.com/@${r.channel.username}/video/${id}` : null),
+    author: str(r.channel?.username) ?? 'unknown',
+    authorFollowers: num(r.channel?.followers),
+    caption: clip(str(r.title) ?? '', 2000),
+    thumb: str(r.video?.cover) ?? str(r.video?.thumbnail),
+    videoUrl: str(r.video?.url),
+    postedAt: iso(r.uploadedAt ?? r.uploadedAtFormatted),
+    durationSec: num(r.video?.duration),
+    metrics: { views: num(r.views), likes: num(r.likes), comments: num(r.comments), shares: num(r.shares), saves: num(r.bookmarks) },
+    ad: null,
+    isAd: false, // not in search results
+    transcriptUrl: str(sub?.url),
+    hashtags: Array.isArray(r.hashtags) ? r.hashtags.map(str).filter((h): h is string => !!h).slice(0, 12) : [],
+    source: 'apify',
+  }
+}
+
+// A second search scraper: the two overlap by only about a fifth.
+export function normalizeTikTokSearch2(r: Raw): SpyItem | null {
+  const id = str(r.id)
+  const url = str(r.url)
+  if (!id || r.plays == null || url?.includes('/photo/')) return null
+  return {
+    key: `tiktok:${id}`,
+    platform: 'tiktok',
+    externalId: id,
+    url,
+    author: str(r.author) ?? 'unknown',
+    authorFollowers: num(r.followers),
+    caption: clip(str(r.desc) ?? '', 2000),
+    thumb: str(r.cover),
+    videoUrl: str(r.videoUrl),
+    postedAt: iso(r.createdAt),
+    durationSec: num(r.duration),
+    metrics: { views: num(r.plays), likes: num(r.likes), comments: num(r.comments), shares: num(r.shares), saves: num(r.bookmarks) },
+    ad: null,
+    isAd: false,
+    transcriptUrl: null,
+    hashtags: Array.isArray(r.hashtags) ? r.hashtags.map(str).filter((h): h is string => !!h).slice(0, 12) : [],
+    source: 'apify',
+  }
+}
+
+// Both searches at once; one is enough if the other is down.
+async function searchTikTok(searches: string[]): Promise<SpyItem[]> {
+  const runs = await Promise.allSettled([
+    runActor(TIKTOK_SEARCH_ACTOR, {
+      keywords: searches,
+      dateRange: 'LAST_3_MONTHS',
+      maxItems: TIKTOK_MAX,
+      maxItemsPerKeyword: Math.ceil(TIKTOK_MAX / searches.length),
+      maxPostsPerAuthor: 3,
+    }, 100).then(rows => rows.map(normalizeTikTokSearch)),
+    runActor(TIKTOK_SEARCH_ACTOR_2, {
+      keywords: searches,
+      maxVideosPerKeyword: 40,
+      sortOrder: 'Most views',
+      datePosted: 'Last 3 months',
+      maxVideosPerAuthor: 2,
+    }, 100).then(rows => rows.map(normalizeTikTokSearch2)),
+  ])
+  for (const r of runs) if (r.status === 'rejected') console.warn('[spy] TikTok search:', r.reason?.message ?? r.reason)
+  const ok = runs.filter(r => r.status === 'fulfilled')
+  if (!ok.length) throw new Error('TikTok search did not answer')
+  return dedupe(ok.flatMap(r => r.value))
+}
+
+// Tested 2026-12-11: clockworks video *search* returned mostly hours-old, low-view,
 // off-topic posts and stalled on proxy retries; the *hashtag* feed returned
 // on-topic videos with real reach in ~16s for $0.10 / 20. So: hashtags, with
 // the proxy in the user's country, and anything older than MAX_AGE_DAYS
@@ -127,12 +214,22 @@ export function normalizeTikTok(r: Raw): SpyItem | null {
 // paid for, and they prove a format lasts) and ranked lower as "Evergreen".
 // Videos under MIN_VIEWS aren't signal, so they are dropped.
 const MIN_VIEWS = 10_000
+const GOOD_VIEWS = 30_000
+const ENOUGH = 12
+// Free Apify accounts get 100 videos a run from this scraper; more needs a paid plan.
+const TIKTOK_MAX = Number(process.env.SPY_TIKTOK_MAX) || 100
+
+// Real reach first; smaller videos only when a niche is quiet.
+function withReach(items: SpyItem[]): SpyItem[] {
+  const good = items.filter(i => (i.metrics.views ?? 0) >= GOOD_VIEWS)
+  return good.length >= ENOUGH ? good : items.filter(i => (i.metrics.views ?? 0) >= MIN_VIEWS)
+}
 
 export const toHashtag = (k: string) => k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
 
 export async function fetchTikTok(tags: string[], searches: string[], country: string, perTag = 30): Promise<{ items: SpyItem[]; via: string }> {
   const hashtags = [...new Set(tags.map(toHashtag).filter(Boolean))]
-  if (!hashtags.length) return { items: [], via: '' }
+  if (!hashtags.length && !searches.length) return { items: [], via: '' }
   if (hasScrapeCreators()) {
     try {
       const items = dedupe(await scTikTok(hashtags, searches, country)).filter(i => (i.metrics.views ?? 0) >= MIN_VIEWS)
@@ -140,6 +237,16 @@ export async function fetchTikTok(tags: string[], searches: string[], country: s
     } catch (e) {
       if (!process.env.APIFY_TOKEN) throw e
       console.warn('[spy] ScrapeCreators failed, using Apify:', (e as Error).message)
+    }
+  }
+  if (searches.length) {
+    try {
+      const items = withReach(await searchTikTok(searches))
+      if (items.length >= 5 || !hashtags.length) return { items, via: 'Apify TikTok search, last 3 months' }
+      console.warn(`[spy] TikTok search found only ${items.length}, trying hashtags`)
+    } catch (e) {
+      if (!hashtags.length) throw e
+      console.warn('[spy] TikTok search failed, trying hashtags:', (e as Error).message)
     }
   }
   const raw = await runActor(TIKTOK_ACTOR, {
@@ -258,17 +365,61 @@ export function normalizeInstagram(r: Raw): SpyItem | null {
   }
 }
 
-// Tested 2026-12-12: keyword search gave 23/23 videos with view counts, almost
+// The new search scraper. Likes are 0 when the creator hides them.
+export function normalizeReelsSearch(r: Raw): SpyItem | null {
+  const id = str(r.shortCode)
+  const plays = num(r.plays) ?? num(r.views)
+  if (!id || plays == null) return null
+  return {
+    key: `instagram:${id}`,
+    platform: 'instagram',
+    externalId: id,
+    url: str(r.reelUrl) ?? `https://www.instagram.com/reel/${id}/`,
+    author: str(r.authorUsername) ?? 'unknown',
+    authorFollowers: num(r.authorFollowers),
+    caption: clip(str(r.caption) ?? '', 2000),
+    thumb: str(r.cover),
+    videoUrl: str(r.videoUrl),
+    postedAt: iso(r.postedAt),
+    durationSec: num(r.durationSeconds),
+    metrics: { views: plays, likes: r.hasHiddenLikes || !num(r.likes) ? null : num(r.likes), comments: num(r.comments), shares: null, saves: null },
+    ad: null,
+    isAd: r.isPaidPartnership === true,
+    transcriptUrl: null,
+    hashtags: Array.isArray(r.hashtags) ? r.hashtags.map(str).filter((h): h is string => !!h).slice(0, 12) : [],
+    source: 'apify',
+  }
+}
+
+// Apify's own scraper, now the fallback. Tested 2026-12-12: keyword search gave 23/23 videos with view counts, almost
 // all on topic, for $0.0026 each; hashtag pages mixed in photos and mostly
 // had no view counts.
 export async function fetchInstagram(searches: string[], perSearch = 20): Promise<SpyItem[]> {
+  try {
+    const rows = await runActor(REELS_SEARCH_ACTOR, {
+      keywords: searches,
+      maxResultsPerKeyword: perSearch,
+      maxAgeDays: 180,
+      minPlays: 20_000,
+      includeRelatedTopics: true,
+      // Its own match is on words in the caption; our quality check looks at the video.
+      requireKeywordMatch: false,
+    }, 120)
+    const items = withReach(dedupe(rows.map(normalizeReelsSearch)))
+    if (items.length >= 5) return items
+    console.warn(`[spy] Reels search found only ${items.length}, trying the other scraper`)
+  } catch (e) {
+    console.warn('[spy] Reels search failed, trying the other scraper:', (e as Error).message)
+  }
   const raw = await runActor(INSTAGRAM_ACTOR, {
-    hashtags: searches,
+    hashtags: searches.slice(0, 2),
     keywordSearch: true,
     resultsType: 'reels',
-    resultsLimit: perSearch,
+    resultsLimit: Math.min(perSearch, 20), // dearer
   }, 150)
-  return dedupe(raw.map(normalizeInstagram)).filter(i => (i.metrics.views ?? 0) >= MIN_VIEWS)
+  const all = withReach(dedupe(raw.map(normalizeInstagram)))
+  const recent = all.filter(i => i.postedAt && Date.now() - Date.parse(i.postedAt) < 365 * 24 * 3_600_000)
+  return recent.length >= 5 ? recent : all
 }
 
 // ---------------- Meta (Apify scraper) ----------------

@@ -45,7 +45,7 @@ function fromSaved(s: SavedScan): Partial<SpyCardT> {
   return {
     results, total: s.results.length, patterns: s.patterns, createdAt: s.createdAt,
     tds: Object.fromEntries(Object.entries(s.tds).filter(([k]) => keys.has(k))),
-    searched: s.plan ? [...s.plan.hashtags.map(h => `#${h}`), ...new Set([...s.plan.reelSearches, ...s.plan.metaTerms])] : undefined,
+    searched: s.plan ? [...(s.plan.tiktokSearches ? [] : s.plan.hashtags.map(h => `#${h}`)), ...new Set([...(s.plan.tiktokSearches ?? []), ...s.plan.reelSearches, ...s.plan.metaTerms])] : undefined,
   }
 }
 
@@ -57,7 +57,7 @@ export function spySummary(c: SpyCardT): string {
   const pats = (c.patterns?.patterns ?? []).map(p => `${p.name}: ${cut(p.what, 110)} How to use: ${cut(p.howToUse, 130)}`).join(' | ')
   const top = c.results.slice(0, 6).map(r => {
     const td = c.tds?.[r.item.key]
-    return `${authorOf(r)} (${PLATFORM_LABEL[r.item.platform]}, ${statLine(r)})${td?.hook ? ` hook: ${cut(td.hook, 110)}` : r.item.caption ? `: ${cut(r.item.caption.replace(/\s+/g, ' '), 70)}` : ''}`
+    return `${authorOf(r)} (${PLATFORM_LABEL[r.item.platform]}, ${statLine(r)})${td?.hook ? ` hook: ${cut(td.hook, 110)}` : r.idea?.note ? `: ${cut(r.idea.note, 110)}` : r.item.caption ? `: ${cut(r.item.caption.replace(/\s+/g, ' '), 70)}` : ''}`
   }).join(' | ')
   const s = `Spy scan DONE for ${what}. What works: ${cut(c.patterns?.summary, 280)} Patterns: ${pats}. Top results: ${top}.`
   return `[[card ${cut(s.replace(/\]\]/g, ']'), 2500)}]]`
