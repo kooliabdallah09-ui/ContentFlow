@@ -23,6 +23,20 @@ export async function compressImageFile(
     r.onerror = () => reject(new Error('read failed'))
     r.readAsDataURL(file)
   })
+  return compressDataUrl(dataUrl, maxEdge, quality)
+}
+
+/** Shrinks a set of pictures only when together they're too big for one request. */
+export async function fitForRequest<T extends CompressedImage>(images: T[], maxChars = 3_800_000): Promise<T[]> {
+  let out = images
+  for (const [edge, quality] of [[1400, 0.82], [1100, 0.78], [800, 0.72]]) {
+    if (out.reduce((n, p) => n + p.base64.length, 0) <= maxChars) break
+    out = await Promise.all(images.map(async p => ({ ...p, ...await compressDataUrl(`data:${p.mimeType};base64,${p.base64}`, edge, quality) })))
+  }
+  return out
+}
+
+async function compressDataUrl(dataUrl: string, maxEdge: number, quality: number): Promise<CompressedImage> {
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const i = new Image()
     i.onload = () => resolve(i)

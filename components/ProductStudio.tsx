@@ -9,7 +9,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { getSupabase } from '@/lib/auth'
 import { showError, showSuccess } from '@/lib/notifications'
-import { compressImageFile, type CompressedImage } from '@/lib/image-compress'
+import { compressImageFile, fitForRequest, type CompressedImage } from '@/lib/image-compress'
 import { Loader2, Trash2, Camera, Sparkles, ArrowLeft, ImagePlus, X } from 'lucide-react'
 import { useImageDrop } from '@/hooks/useImageDrop'
 import { ShootProgress, estimateShootSeconds } from '@/components/ShootProgress'
@@ -47,6 +47,14 @@ async function getToken(): Promise<string | null> {
   return data.session?.access_token ?? null
 }
 
+// The host answers a too-big request in plain text, not JSON.
+async function readJson(res: Response) {
+  if (res.status === 413) throw new Error('These pictures are too big to send. Remove one, or use smaller ones.')
+  const data = await res.json().catch(() => null)
+  if (!data) throw new Error(`The server didn't answer properly (${res.status}). Try again.`)
+  return data
+}
+
 export default function ProductStudio() {
   const [list, setList] = useState<StudioProduct[]>([])
   const [loading, setLoading] = useState(true)
@@ -72,6 +80,7 @@ export default function ProductStudio() {
     try {
       const token = await getToken()
       if (!token) throw new Error('Not signed in')
+      const [photo] = await fitForRequest(createPhotos.slice(0, 1))
       const res = await fetch('/api/products-studio/ai-fill', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -80,10 +89,10 @@ export default function ProductStudio() {
           name: createName.trim() || undefined,
           productType: createProductType,
           websiteUrl: createProductType === 'app' && createWebsiteUrl.trim() ? createWebsiteUrl.trim() : undefined,
-          photo: createPhotos[0] ? { base64: createPhotos[0].base64, mimeType: createPhotos[0].mimeType } : undefined,
+          photo: photo ? { base64: photo.base64, mimeType: photo.mimeType } : undefined,
         }),
       })
-      const data = await res.json()
+      const data = await readJson(res)
       if (!res.ok) throw new Error(data.error || 'AI fill failed')
       if (data.name) setCreateName(data.name)
       if (data.whatItIs) setCreateWhatItIs(data.whatItIs)
@@ -340,18 +349,19 @@ export default function ProductStudio() {
     try {
       const token = await getToken()
       if (!token) throw new Error('Not signed in')
+      const photos = await fitForRequest(createPhotos)
       const res = await fetch('/api/products-studio', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           name: createName.trim() || undefined,
           whatItIs: createWhatItIs.trim() || undefined,
-          photos: createPhotos.map(p => ({ base64: p.base64, mimeType: p.mimeType, angle: p.angle })),
+          photos: photos.map(p => ({ base64: p.base64, mimeType: p.mimeType, angle: p.angle })),
           productType: createProductType,
           websiteUrl: createProductType === 'app' && createWebsiteUrl.trim() ? createWebsiteUrl.trim() : undefined,
         }),
       })
-      const data = await res.json()
+      const data = await readJson(res)
       if (!res.ok) throw new Error(data.error || 'Creation failed')
       setList(prev => [data.product, ...prev])
       setCreateName('')

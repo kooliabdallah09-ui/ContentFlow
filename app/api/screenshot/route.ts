@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import sharp from 'sharp'
 import { checkRateLimit, getClientIp, formatRetryAfter } from '@/lib/rate-limit'
 
 export const maxDuration = 30
@@ -99,7 +100,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'No image data returned' }, { status: 502 })
     }
 
-    const imageBase64 = Buffer.from(imageBuffer).toString('base64')
+    // The default 2x PNG can weigh several MB. Callers send it back to us, and
+    // requests over 4.5 MB are refused, so keep it sharp but light.
+    let image: Buffer = Buffer.from(imageBuffer)
+    if (image.length > 700_000) {
+      image = await sharp(image).resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 86 }).toBuffer()
+      mimeType = 'image/jpeg'
+    }
+    const imageBase64 = image.toString('base64')
     return NextResponse.json({
       imageUrl: screenshotUrl,
       imageBase64,
