@@ -14,6 +14,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { generateCharacterSheet } from '@/lib/character-sheet'
 import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
+import { CREATOR_CREATE_CR, CREATOR_CREATE_NB2_CR } from '@/lib/image-pricing'
 import { canAccessInfluencerStudio } from '@/lib/pov-access'
 import { SMART } from '@/lib/ai-models'
 
@@ -23,8 +24,8 @@ export const INFLUENCER_CREATE_CR = 18        // Sonnet + 2× NB Pro (portrait +
 export const INFLUENCER_CREATE_NB2_CR = 11    // same flow on Nano Banana 2 ≈ $0.19 raw × 1.4
 // 2-candidate picker flow: 2 portraits upfront, chosen one gets sheet render.
 // ≈ 2 NB Pro + 1 sheet.
-export const INFLUENCER_CANDIDATES_CR = 20
-export const INFLUENCER_CANDIDATES_NB2_CR = 13
+export const INFLUENCER_CANDIDATES_CR = CREATOR_CREATE_CR // lib/image-pricing, shown by Sicnorp's creator card
+export const INFLUENCER_CANDIDATES_NB2_CR = CREATOR_CREATE_NB2_CR
 
 // Four expression / vibe cues that give the user real choice between the
 // candidates instead of four identical direct-look portraits. Each is a

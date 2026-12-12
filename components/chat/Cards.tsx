@@ -9,13 +9,15 @@
 // card via ctx.update, so it is saved with the chat and survives a reload: a
 // render still going when you come back picks up polling where it left off.
 
-import { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { Card } from '@/lib/sicnorp'
+import type { Workspace } from '@/lib/sicnorp-workspace'
 import { ugcPackageCost, SEEDANCE_CR_PER_SECOND } from '@/lib/ugc-pricing'
 import { getSupabase } from '@/lib/auth'
 import { canAccessMagi } from '@/lib/pov-access'
-import { NB_PRO_IMAGE_CR } from '@/lib/image-pricing'
+import { NB_PRO_IMAGE_CR, SCENE_CREATE_CR, CREATOR_CREATE_CR, CREATOR_CREATE_NB2_CR } from '@/lib/image-pricing'
+import { BRAND_FIELDS, CREATOR_TRAITS, type BrandField } from '@/lib/sicnorp'
 import { AdTeardown } from '@/components/AdTeardown'
 import { daysLive } from '@/lib/watchlist'
 import { SicnorpMark } from './SicnorpMark'
@@ -31,6 +33,9 @@ export interface CardCtx {
   token: () => Promise<string | null>
   refreshCredits: () => void
   fresh: boolean
+  /** The account: products, creators, scenes, latest ads (null while loading). */
+  ws: Workspace | null
+  reloadWs: () => void
 }
 
 export const IC = {
@@ -49,12 +54,22 @@ export const IC = {
   cut: 'M6 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12',
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z',
   ext: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0',
 }
 export const Svg = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
 )
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+// A saved product's photo, read in the browser and sent like an attached one.
+async function urlToBase64(url: string): Promise<{ base64: string; mimeType: string }> {
+  const r = await fetch(url)
+  if (!r.ok) throw new Error('photo fetch failed')
+  const blob = await r.blob()
+  const dataUrl: string = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = rej; fr.readAsDataURL(blob) })
+  return { base64: dataUrl.slice(dataUrl.indexOf(',') + 1), mimeType: blob.type || 'image/jpeg' }
+}
 
 async function api<T>(ctx: CardCtx, url: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<T> {
   const token = await ctx.token()
@@ -199,12 +214,22 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
     ...beats.map(b => `${b.time}: ${b.action}`),
   ].filter(Boolean).join('\n')
 
-  const productBits = () => ({
-    productName: card.productName,
-    productDescription: card.productDescription || card.productName,
-    productImageBase64: ctx.productImage?.base64,
-    productImageMimeType: ctx.productImage?.mimeType,
-  })
+  const creatorRow = card.creatorId ? ctx.ws?.creators.find(c => c.id === card.creatorId) : undefined
+  const sceneRow = card.sceneId ? ctx.ws?.scenes.find(x => x.id === card.sceneId) : undefined
+  const savedProduct = card.productId ? ctx.ws?.products.find(p => p.id === card.productId) : undefined
+  const [swap, setSwap] = useState(false)
+
+  // The photo the user attached wins; otherwise the saved product's own photo.
+  const productBits = async () => {
+    let img = ctx.productImage ? { base64: ctx.productImage.base64, mimeType: ctx.productImage.mimeType } : null
+    if (!img && savedProduct?.photo) img = await urlToBase64(savedProduct.photo).catch(() => null)
+    return {
+      productName: card.productName,
+      productDescription: card.productDescription || card.productName,
+      productImageBase64: img?.base64,
+      productImageMimeType: img?.mimeType,
+    }
+  }
 
   async function makeFrames() {
     const beats = readBeats()
@@ -212,7 +237,9 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
     setBusy(true)
     try {
       const data = await api<{ frames?: unknown[] }>(ctx, '/api/ugc/hero-frames', {
-        ...productBits(),
+        ...(await productBits()),
+        influencerId: card.creatorId,
+        sceneId: card.sceneId,
         avatarGender: male ? 'Male' : 'Female',
         aspectId: 'portrait',
         videoDirection: direction(beats),
@@ -234,7 +261,7 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
     setBusy(true)
     try {
       const data = await api<AnimateRes>(ctx, '/api/ugc/animate', {
-        ...productBits(),
+        ...(await productBits()),
         selectedFrameUrl: frame,
         script: script(beats),
         ugcType: 'image-with-voiceover',
@@ -308,12 +335,40 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
 
   return (
     <div className="sx-card">
-      <Head icon={IC.phone} title="UGC video ad" tag={`${card.duration}s · 9:16`} progress={running ? progress : undefined} />
+      <Head icon={IC.phone} title={card.variant ? `Video ad · ${card.variant}` : 'UGC video ad'} tag={`${card.duration}s · 9:16`} progress={running ? progress : undefined} />
       {stage !== 'done' ? (
         <>
           <dl className="sx-spec">
             <dt className="sx-st" style={{ '--i': 1 } as React.CSSProperties}>Product</dt><dd className="sx-st" style={{ '--i': 1 } as React.CSSProperties}>{card.productName}</dd>
-            <dt className="sx-st" style={{ '--i': 2 } as React.CSSProperties}>Creator</dt><dd className="sx-st" style={{ '--i': 2 } as React.CSSProperties}>{card.creator}{card.scene ? `, ${card.scene}` : ''}</dd>
+            <dt className="sx-st" style={{ '--i': 2 } as React.CSSProperties}>Creator</dt>
+            <dd className="sx-st sx-cast" style={{ '--i': 2 } as React.CSSProperties}>
+              {creatorRow?.portrait ? <img src={creatorRow.portrait} alt="" /> : null /* eslint-disable-line @next/next/no-img-element */}
+              <span>{card.creator}{!sceneRow && card.scene ? `, ${card.scene}` : ''}</span>
+              {ctx.ws && ctx.ws.creators.length > 0 && !running ? (
+                <button type="button" className="sx-lnk" onClick={() => setSwap(v => !v)}>{swap ? 'Close' : 'Change'}</button>
+              ) : null}
+            </dd>
+            {swap && ctx.ws ? (
+              <dd className="sx-swap" style={{ gridColumn: '1 / -1' }}>
+                {ctx.ws.creators.map(c => (
+                  <button key={c.id} type="button" className={c.id === card.creatorId ? 'on' : ''}
+                    onClick={() => { ctx.update({ creatorId: c.id, creator: c.name }); setSwap(false) }}>
+                    {c.portrait ? <img src={c.portrait} alt="" /> : <i />}{/* eslint-disable-line @next/next/no-img-element */}
+                    <span>{c.name}</span>
+                  </button>
+                ))}
+                {card.creatorId ? (
+                  <button type="button" onClick={() => { ctx.update({ creatorId: undefined, creator: 'A new face that fits' }); setSwap(false) }}><i /><span>New face</span></button>
+                ) : null}
+              </dd>
+            ) : null}
+            {sceneRow ? <>
+              <dt className="sx-st" style={{ '--i': 3 } as React.CSSProperties}>Scene</dt>
+              <dd className="sx-st sx-cast" style={{ '--i': 3 } as React.CSSProperties}>
+                {sceneRow.image ? <img src={sceneRow.image} alt="" className="sq" /> : null /* eslint-disable-line @next/next/no-img-element */}
+                <span>{sceneRow.name}</span>
+              </dd>
+            </> : null}
             {card.angle ? <><dt className="sx-st" style={{ '--i': 3 } as React.CSSProperties}>Angle</dt><dd className="sx-st" style={{ '--i': 3 } as React.CSSProperties}>{card.angle}</dd></> : null}
             {magiOk ? <>
               <dt className="sx-st" style={{ '--i': 3 } as React.CSSProperties}>Engine</dt>
@@ -699,6 +754,298 @@ function Spy({ ctx }: { ctx: CardCtx }) {
 
 /* ── Card switch ───────────────────────────────────────────────────────── */
 
+
+/* ── New AI creator: options → portraits → pick → saved ──────────────── */
+
+interface CreatorDraft { identity: unknown; candidates: { url: string; vibe: string }[]; referenceUrls?: string[]; model?: string }
+interface CreatorRow { id: string; name: string; handle?: string | null; portrait_url?: string | null }
+type CreatorCardT = Extract<Card, { type: 'creator' }>
+
+/** One row of chips. Single-pick rows toggle; multi-pick rows add up to `max`. */
+function TraitRow({ label, options, value, onChange, max }: {
+  label: string; options: readonly string[]; value: string | string[] | undefined
+  onChange: (v: string | string[] | undefined) => void; max?: number
+}) {
+  const multi = Array.isArray(value) || max !== undefined
+  const on = (o: string) => (multi ? ((value as string[] | undefined) ?? []).includes(o) : value === o)
+  function toggle(o: string) {
+    if (!multi) return onChange(value === o ? undefined : o)
+    const cur = (value as string[] | undefined) ?? []
+    onChange(cur.includes(o) ? cur.filter(x => x !== o) : cur.length < (max ?? 3) ? [...cur, o] : cur)
+  }
+  return (
+    <div className="sx-trait">
+      <span>{label}{multi ? <small> up to {max ?? 3}</small> : null}</span>
+      <div>{options.map(o => <button key={o} type="button" className={on(o) ? 'on' : ''} onClick={() => toggle(o)}>{o}</button>)}</div>
+    </div>
+  )
+}
+
+function CreatorCard({ card, ctx }: { card: CreatorCardT; ctx: CardCtx }) {
+  const stage = card.stage ?? 'idle'
+  const model = card.model ?? 'pro'
+  const free = !!ctx.ws?.freeCreator
+  const cost = model === 'nb2' ? CREATOR_CREATE_NB2_CR : CREATOR_CREATE_CR
+  const [busy, setBusy] = useState(false)
+  const [sel, setSel] = useState<string | null>(null)
+  const [more, setMore] = useState(false)
+  const [ask, setAsk] = useState('')
+  const set = (patch: Partial<CreatorCardT>) => ctx.update(patch)
+
+  async function make() {
+    setBusy(true); setSel(null)
+    set({ stage: 'making', error: undefined, editing: false })
+    try {
+      const data = await api<CreatorDraft>(ctx, '/api/influencers', {
+        name: card.name, gender: card.gender, ageRange: card.ageRange, styles: card.styles,
+        hairColor: card.hairColor, eyeColor: card.eyeColor, hairstyle: card.hairstyle, faceFeatures: card.features ?? [],
+        description: card.description, model,
+      })
+      if (!data.candidates?.length) throw new Error('No portraits came back. Nothing was charged.')
+      ctx.refreshCredits(); ctx.reloadWs()
+      set({ stage: 'pick', candidates: data.candidates, draft: data, creditsUsed: free ? 0 : cost })
+    } catch (e) {
+      set({ stage: 'error', error: e instanceof Error ? e.message : 'Could not create the creator' })
+    } finally { setBusy(false) }
+  }
+
+  async function keep(url: string) {
+    const draft = card.draft as CreatorDraft | undefined
+    if (!draft) return
+    setBusy(true)
+    set({ stage: 'saving', error: undefined })
+    try {
+      const data = await api<{ influencer?: CreatorRow }>(ctx, '/api/influencers/finalize', {
+        identity: draft.identity, chosenUrl: url,
+        unusedUrls: (card.candidates ?? []).map(c => c.url).filter(u => u !== url),
+        referenceUrls: draft.referenceUrls ?? [], model: draft.model,
+      })
+      const row = data.influencer
+      if (!row?.id) throw new Error('The creator could not be saved.')
+      const nm = row.name || card.name
+      set({ stage: 'done', creatorId: row.id, portrait: row.portrait_url ?? url, handle: row.handle ?? null, name: nm, draft: undefined })
+      ctx.reloadWs()
+      ctx.note(`**${nm}** is saved to your creators. They keep the same face in every ad, and I'll cast them when an ad fits their audience.`, [`Make an ad with ${nm}`, 'Give them a scene'])
+    } catch (e) {
+      set({ stage: 'pick', error: e instanceof Error ? e.message : 'Could not save' })
+    } finally { setBusy(false) }
+  }
+
+  function sendChange() {
+    const t = ask.trim()
+    if (!t) return
+    setAsk(''); set({ editing: false })
+    ctx.say(`Change ${card.name}: ${t}`)
+  }
+
+  const editable = stage === 'idle' || stage === 'error'
+  const tag = stage === 'done' ? card.handle ?? 'saved' : `${card.gender} · ${card.ageRange}`
+
+  return (
+    <div className="sx-card">
+      <Head icon={IC.user} title={stage === 'done' ? card.name : `New AI creator · ${card.name}`} tag={tag} />
+
+      {stage === 'done' && card.portrait ? (
+        <div className="sx-cb sx-made">
+          <Media src={card.portrait} sq />
+          <div><b>{card.name}</b><span>{card.description}</span></div>
+        </div>
+      ) : stage === 'pick' || stage === 'saving' ? (
+        <div className="sx-cb">
+          <div className="sx-mini sx-st">Pick the face. This one stays the same in every ad.</div>
+          <div className={`sx-grid4 n${(card.candidates ?? []).length}`}>
+            {(card.candidates ?? []).map((c, i) => (
+              <button key={c.url} type="button" className={`sx-pickf${sel === c.url ? ' on' : ''}`} style={{ '--i': i } as React.CSSProperties} disabled={busy} onClick={() => setSel(c.url)}>
+                <Media src={c.url} sq label={c.vibe ? c.vibe.slice(0, 28) : undefined} />
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : editable ? (
+        <div className="sx-cb sx-traits">
+          {card.why ? <div className="sx-tip sx-st" style={{ marginTop: 0, marginBottom: 12 }}><Svg d={IC.bulb} /><span>{card.why}</span></div> : null}
+          <label className="sx-trait">
+            <span>Name</span>
+            <input className="sx-in" value={card.name} maxLength={40} onChange={e => set({ name: e.target.value })} />
+          </label>
+          <TraitRow label="Gender" options={CREATOR_TRAITS.gender} value={card.gender} onChange={v => set({ gender: (v as string) || card.gender })} />
+          <TraitRow label="Age" options={CREATOR_TRAITS.ageRange} value={card.ageRange} onChange={v => set({ ageRange: (v as string) || card.ageRange })} />
+          <TraitRow label="Style" options={CREATOR_TRAITS.styles} value={card.styles} max={3} onChange={v => set({ styles: v as string[] })} />
+          {more ? (
+            <>
+              <TraitRow label="Hair colour" options={CREATOR_TRAITS.hairColor} value={card.hairColor} onChange={v => set({ hairColor: v as string | undefined })} />
+              <TraitRow label="Hairstyle" options={CREATOR_TRAITS.hairstyle} value={card.hairstyle} onChange={v => set({ hairstyle: v as string | undefined })} />
+              <TraitRow label="Eyes" options={CREATOR_TRAITS.eyeColor} value={card.eyeColor} onChange={v => set({ eyeColor: v as string | undefined })} />
+              <TraitRow label="Features" options={CREATOR_TRAITS.features} value={card.features ?? []} max={3} onChange={v => set({ features: v as string[] })} />
+            </>
+          ) : (
+            <button type="button" className="sx-lnk sx-more" onClick={() => setMore(true)}>
+              Hair, eyes and features{[card.hairColor, card.hairstyle, card.eyeColor, ...(card.features ?? [])].filter(Boolean).length ? `: ${[card.hairColor, card.hairstyle, card.eyeColor, ...(card.features ?? [])].filter(Boolean).join(', ')}` : ''} <span>→</span>
+            </button>
+          )}
+          <label className="sx-trait">
+            <span>Look</span>
+            <textarea className="sx-in" rows={3} value={card.description} maxLength={900} onChange={e => set({ description: e.target.value })} />
+          </label>
+          <div className="sx-trait">
+            <span>Model</span>
+            <div>
+              <button type="button" className={model === 'pro' ? 'on' : ''} onClick={() => set({ model: 'pro' })}>Nano Banana 3 <small>{free ? 'free' : `${CREATOR_CREATE_CR} cr`}</small></button>
+              <button type="button" className={model === 'nb2' ? 'on' : ''} onClick={() => set({ model: 'nb2' })}>Fast <small>{free ? 'free' : `${CREATOR_CREATE_NB2_CR} cr`}</small></button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {card.error ? <div className="sx-err">{card.error}</div> : null}
+      {stage === 'making' ? <div className="sx-cb"><div className="sx-work"><SicnorpMark size={40} mood="work" /><div><b>Casting {card.name}</b>Writing who they are, then shooting the portraits. About a minute.</div></div></div> : null}
+
+      {card.editing && (editable || stage === 'pick') ? (
+        <div className="sx-cb sx-ask">
+          <input className="sx-in" autoFocus value={ask} placeholder={`What should change about ${card.name}? e.g. "older, curly hair, more relaxed"`}
+            onChange={e => setAsk(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') sendChange(); if (e.key === 'Escape') set({ editing: false }) }} />
+          <button className="sx-btn pri" onClick={sendChange} disabled={!ask.trim()}>Send</button>
+        </div>
+      ) : null}
+
+      {editable ? (
+        <div className="sx-cf">
+          <button className="sx-btn pri" onClick={make} disabled={busy || !card.name.trim() || card.description.trim().length < 10}>Create {card.name || 'creator'} <small>{free ? 'free' : `${cost} cr`}</small></button>
+          <button className="sx-lnk" onClick={() => set({ editing: !card.editing })}>Ask Sicnorp to change it</button>
+        </div>
+      ) : stage === 'pick' || stage === 'saving' ? (
+        <div className="sx-cf">
+          <button className="sx-btn pri" onClick={() => sel && keep(sel)} disabled={!sel || busy}>{stage === 'saving' ? 'Saving…' : 'Keep this one'}</button>
+          <button className="sx-lnk" disabled={busy} onClick={() => set({ stage: 'idle', candidates: undefined, draft: undefined })}>None of these, change the options</button>
+        </div>
+      ) : stage === 'done' ? (
+        <div className="sx-cf">
+          <button className="sx-btn pri" onClick={() => ctx.say(`Make a video ad with ${card.name}`, 'ugc')}>Make an ad with {card.name}</button>
+          <Link className="sx-lnk" href="/influencers">See all creators <span>→</span></Link>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/* ── New scene ─────────────────────────────────────────────────────────── */
+
+function SceneCard({ card, ctx }: { card: Extract<Card, { type: 'scene' }>; ctx: CardCtx }) {
+  const stage = card.stage ?? 'idle'
+  const [busy, setBusy] = useState(false)
+  async function make() {
+    setBusy(true)
+    ctx.update({ stage: 'rendering', error: undefined })
+    try {
+      const data = await api<{ scene?: { id: string; name: string; hero_image_url?: string }; creditsCharged?: number }>(ctx, '/api/scenes', { description: card.name ? `${card.name}. ${card.description}` : card.description })
+      if (!data.scene?.id) throw new Error('The scene could not be saved.')
+      ctx.refreshCredits(); ctx.reloadWs()
+      ctx.update({ stage: 'done', sceneId: data.scene.id, name: data.scene.name, image: data.scene.hero_image_url, creditsUsed: data.creditsCharged })
+    } catch (e) {
+      ctx.update({ stage: 'error', error: e instanceof Error ? e.message : 'Could not create the scene' })
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className="sx-card">
+      <Head icon={IC.image} title={stage === 'done' && card.name ? card.name : 'New scene'} tag={stage === 'done' ? 'saved' : undefined} />
+      {stage === 'done' && card.image ? (
+        <div className="sx-cb"><Media src={card.image} /></div>
+      ) : (
+        <div className="sx-cb"><p className="sx-pr sx-st">{card.name ? <b>{card.name}. </b> : null}{card.description}</p></div>
+      )}
+      {card.error ? <div className="sx-err">{card.error}</div> : null}
+      {stage === 'rendering' ? <div className="sx-cb"><div className="sx-work"><SicnorpMark size={40} mood="work" /><div><b>Building the set</b>Writing the brief, then shooting the place. Under a minute.</div></div></div> : null}
+      <div className="sx-cf">
+        {stage === 'done'
+          ? <button className="sx-btn pri" onClick={() => ctx.say(`Make a video ad in the ${card.name ?? 'new'} scene`, 'ugc')}>Shoot an ad here</button>
+          : <button className="sx-btn pri" onClick={make} disabled={busy || stage === 'rendering'}>Create scene <small>{SCENE_CREATE_CR} cr</small></button>}
+      </div>
+    </div>
+  )
+}
+
+/* ── Brand profile update ──────────────────────────────────────────────── */
+
+function BrandCard({ card, ctx }: { card: Extract<Card, { type: 'brand' }>; ctx: CardCtx }) {
+  const stage = card.stage ?? 'idle'
+  const before = ctx.ws?.brand
+  const was: Partial<Record<BrandField, string | undefined>> = {
+    company_name: before?.companyName, description: before?.description, target_audience: before?.targetAudience,
+    customer_pain_points: before?.customerPainPoints, unique_value_prop: before?.uniqueValueProp, tone_of_voice: before?.toneOfVoice,
+  }
+  const listRef = useRef<HTMLDListElement>(null)
+  async function save() {
+    // Edits typed into the values are kept.
+    const fields: Partial<Record<BrandField, string>> = { ...card.fields }
+    listRef.current?.querySelectorAll<HTMLElement>('[data-field]').forEach(el => { fields[el.dataset.field as BrandField] = el.innerText.trim() })
+    ctx.update({ stage: 'saving', fields, error: undefined })
+    try {
+      await api(ctx, '/api/chat/sicnorp/brand', { fields })
+      ctx.update({ stage: 'done' }); ctx.reloadWs()
+    } catch (e) { ctx.update({ stage: 'error', error: e instanceof Error ? e.message : 'Could not save' }) }
+  }
+  const keys = (Object.keys(BRAND_FIELDS) as BrandField[]).filter(k => card.fields[k])
+  return (
+    <div className="sx-card">
+      <Head icon={IC.text} title="Brand profile" tag={stage === 'done' ? 'saved' : 'free'} />
+      <dl className="sx-spec" ref={listRef}>
+        {keys.map((k, i) => (
+          <React.Fragment key={k}>
+            <dt className="sx-st" style={{ '--i': i } as React.CSSProperties}>{BRAND_FIELDS[k]}</dt>
+            <dd className="sx-st" style={{ '--i': i } as React.CSSProperties}>
+              <span data-field={k} contentEditable={stage === 'idle' || stage === 'error'} suppressContentEditableWarning spellCheck>{card.fields[k]}</span>
+              {was[k] && was[k] !== card.fields[k] && stage !== 'done' ? <s className="sx-was">{was[k]}</s> : null}
+            </dd>
+          </React.Fragment>
+        ))}
+      </dl>
+      {card.reason && stage !== 'done' ? <div className="sx-cb"><div className="sx-tip"><Svg d={IC.bulb} /><span>{card.reason}</span></div></div> : null}
+      {card.error ? <div className="sx-err">{card.error}</div> : null}
+      <div className="sx-cf">
+        {stage === 'done'
+          ? <span className="sx-mini">Saved. Every ad, hook and caption now uses this.</span>
+          : <button className="sx-btn pri" onClick={save} disabled={stage === 'saving'}>{stage === 'saving' ? 'Saving…' : 'Save to my brand'}</button>}
+        <Link className="sx-lnk" href="/settings/brand">Full brand kit <span>→</span></Link>
+      </div>
+    </div>
+  )
+}
+
+/* ── Latest ads ────────────────────────────────────────────────────────── */
+
+function AdsCard({ card, ctx }: { card: Extract<Card, { type: 'ads' }>; ctx: CardCtx }) {
+  const ads = ctx.ws?.ads ?? []
+  return (
+    <div className="sx-card">
+      <Head icon={IC.video} title="Your latest ads" tag={ads.length ? `${ads.length}` : undefined} />
+      {card.note ? <div className="sx-cb sx-mini">{card.note}</div> : null}
+      {!ctx.ws ? <div className="sx-cb sx-mini">Loading…</div> : !ads.length ? (
+        <div className="sx-cb sx-mini">No video ads yet. Your first one is a message away.</div>
+      ) : (
+        <ul className="sx-ads">
+          {ads.slice(0, 6).map((a, i) => (
+            <li key={a.id} className="sx-st" style={{ '--i': i } as React.CSSProperties}>
+              {a.videoUrl && a.status === 'completed'
+                ? <video src={a.videoUrl} muted playsInline preload="metadata" onMouseEnter={e => { void (e.target as HTMLVideoElement).play().catch(() => {}) }} onMouseLeave={e => (e.target as HTMLVideoElement).pause()} />
+                : a.frame ? <img src={a.frame} alt="" /> : <i />}{/* eslint-disable-line @next/next/no-img-element */}
+              <div>
+                <b>{a.product}</b>
+                <span>{a.at.slice(0, 10)}{a.duration ? ` · ${a.duration}s` : ''}{a.status !== 'completed' ? ` · ${a.status}` : ''}</span>
+                {a.script ? <em>“{a.script.slice(0, 110)}{a.script.length > 110 ? '…' : ''}”</em> : null}
+              </div>
+              <div className="sx-ad-acts">
+                <button className="sx-btn ghost act" onClick={() => ctx.say(`Remake my ${a.product} ad from ${a.at.slice(0, 10)} with a different hook. Its script was: "${a.script ?? ''}"`, 'ugc')}>Remake</button>
+                <button className="sx-btn ghost act" onClick={() => ctx.say(`Write captions for my ${a.product} ad. Script: "${a.script ?? ''}"`, 'social')}>Captions</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="sx-cf"><Link className="sx-lnk" href="/library">Open the Library <span>→</span></Link></div>
+    </div>
+  )
+}
+
 export function CardView({ card, ctx }: { card: Card; ctx: CardCtx }) {
   const ref = useRef<HTMLDivElement>(null)
   // Fresh cards rise in with their rows one after another; old ones just show.
@@ -716,6 +1063,10 @@ export function CardView({ card, ctx }: { card: Card; ctx: CardCtx }) {
     case 'hooks': inner = <Hooks card={card} ctx={ctx} />; break
     case 'captions': inner = <Captions card={card} />; break
     case 'campaign': inner = <Campaign card={card} ctx={ctx} />; break
+    case 'creator': inner = <CreatorCard card={card} ctx={ctx} />; break
+    case 'scene': inner = <SceneCard card={card} ctx={ctx} />; break
+    case 'brand': inner = <BrandCard card={card} ctx={ctx} />; break
+    case 'ads': inner = <AdsCard card={card} ctx={ctx} />; break
     case 'spy': inner = <Spy ctx={ctx} />; break
     case 'teardown': inner = (
       <div className="sx-card">

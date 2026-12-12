@@ -260,3 +260,67 @@ button.sx-fr:hover { transform: translateY(-2px); box-shadow: 0 0 0 2px var(--in
 .sx-eng button:hover:not(:disabled) { border-color: var(--border-strong); }
 .sx-eng button.on { border-color: var(--ink); color: var(--ink); background: var(--surface-2); }
 .sx-eng button:disabled { cursor: default; opacity: .7; }
+
+/* ── Account-aware cards: cast, creator, scene, brand, past ads ── */
+.sx-cast { display: flex; align-items: center; gap: 9px; }
+.sx-cast img { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; border: 1px solid var(--border); }
+.sx-cast img.sq { border-radius: 6px; width: 34px; height: 26px; }
+.sx-cast span { flex: 1; min-width: 0; }
+.sx-cast .sx-lnk { font-size: 12px; }
+.sx-swap { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px !important; background: var(--bg); animation: sx-cin .35s var(--sx-ease) both; }
+.sx-swap button { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px 0 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12.5px; cursor: pointer; transition: border-color .15s, color .15s; }
+.sx-swap button:hover { border-color: var(--border-strong); color: var(--ink); }
+.sx-swap button.on { border-color: var(--ink); color: var(--ink); }
+.sx-swap img, .sx-swap i { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: var(--surface-3); display: block; }
+.sx-mini { font-size: 12.5px; color: var(--ink-3); line-height: 1.5; }
+.sx-cb.sx-mini { padding-top: 0; }
+.sx-pr { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--ink-2); }
+.sx-grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+.sx-pickf { padding: 0; border: 2px solid transparent; border-radius: 12px; background: none; cursor: pointer; transition: border-color .15s, transform .2s var(--sx-ease); animation: sx-cin .45s var(--sx-ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.sx-pickf:hover:not(:disabled) { transform: translateY(-2px); }
+.sx-pickf.on { border-color: var(--ink); }
+.sx-pickf .sx-fr { border-radius: 10px; }
+.sx-made { display: grid; grid-template-columns: 112px 1fr; gap: 14px; align-items: start; }
+.sx-made b { display: block; font-size: 14px; margin-bottom: 4px; }
+.sx-made span { font-size: 12.5px; color: var(--ink-3); line-height: 1.55; }
+.sx-was { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-mute); text-decoration: line-through; }
+[data-field][contenteditable="true"] { outline: none; border-radius: 4px; transition: background .15s; }
+[data-field][contenteditable="true"]:hover, [data-field][contenteditable="true"]:focus { background: var(--bg); }
+.sx-ads { list-style: none; margin: 0; padding: 0; }
+.sx-ads li { display: grid; grid-template-columns: 46px 1fr auto; gap: 12px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--border); }
+.sx-ads li:first-child { border-top: 0; }
+.sx-ads video, .sx-ads img, .sx-ads i { width: 46px; height: 64px; border-radius: 7px; object-fit: cover; background: var(--surface-2); display: block; }
+.sx-ads b { display: block; font-size: 13px; font-weight: 600; }
+.sx-ads span { display: block; font: 500 11px var(--font-mono, ui-monospace, monospace); color: var(--ink-mute); margin-top: 2px; }
+.sx-ads em { display: block; font-style: normal; font-size: 12.5px; color: var(--ink-3); margin-top: 4px; line-height: 1.45; }
+.sx-ad-acts { display: flex; gap: 6px; }
+@media (max-width: 640px) {
+  .sx-grid4 { grid-template-columns: repeat(2, 1fr); }
+  .sx-ads li { grid-template-columns: 40px 1fr; }
+  .sx-ad-acts { grid-column: 1 / -1; }
+}
+
+/* Creator options (same choices as the Creators page) */
+.sx-traits { display: flex; flex-direction: column; gap: 12px; }
+.sx-trait { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: start; }
+.sx-trait > span { font-size: 12px; color: var(--ink-mute); padding-top: 6px; line-height: 1.3; }
+.sx-trait > span small { display: block; font-size: 10.5px; opacity: .8; }
+.sx-trait > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.sx-trait > div button { height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12.5px; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.sx-trait > div button:hover { border-color: var(--border-strong); color: var(--ink); }
+.sx-trait > div button.on { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.sx-trait > div button small { font: 500 10.5px var(--font-mono, ui-monospace, monospace); opacity: .65; margin-left: 4px; }
+.sx-in { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; line-height: 1.5; padding: 6px 10px; outline: none; resize: vertical; transition: border-color .15s; }
+.sx-in:focus { border-color: var(--border-strong); }
+.sx-more { justify-self: start; margin-left: 102px; font-size: 12.5px; text-align: left; }
+.sx-ask { display: flex; gap: 8px; padding-top: 0 !important; }
+.sx-ask .sx-in { flex: 1; }
+.sx-grid4.n2 { grid-template-columns: repeat(2, minmax(0, 180px)); }
+.sx-grid4.n3 { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 640px) {
+  .sx-trait { grid-template-columns: 1fr; gap: 6px; }
+  .sx-trait > span { padding-top: 0; }
+  .sx-more { margin-left: 0; }
+}
+
+.sx-hint.paid { color: var(--ink-2); }

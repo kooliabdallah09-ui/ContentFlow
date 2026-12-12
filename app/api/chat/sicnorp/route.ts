@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
-import { SMART } from '@/lib/ai-models'
-import { loadBrandContext, formatBrandPrompt } from '@/lib/brand-context'
+import { SMART, FAST } from '@/lib/ai-models'
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit'
-import { CHAT_TOOLS, type Card, type Question, type Beat } from '@/lib/sicnorp'
+import { CHAT_TOOLS, BRAND_FIELDS, type BrandField, type Card, type Question, type Beat, type ChatUsage, CREATOR_TRAITS, CHAT_FREE_PER_DAY, CHAT_MSG_CR } from '@/lib/sicnorp'
+import { chargeCredits, type Charge } from '@/lib/deduct-credits'
+import { loadWorkspace, formatWorkspace, type Workspace } from '@/lib/sicnorp-workspace'
 
 // Sicnorp's brain. Takes the chat so far and answers with a few sentences of
 // expert advice plus the cards to show (choices, a plan, hooks...).
@@ -19,28 +20,43 @@ const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
 const VOICES = ['Drew', 'Paul', 'James', 'Rachel', 'Hope', 'Sarah', 'Aria']
 
-const SYSTEM = `You are Sicnorp, the marketing expert inside Imalaya, an app that makes ads (UGC video ads with AI creators, product photos, clips, voiceovers, hooks, captions) for small online brands.
+const SYSTEM = `You are Sicnorp, the marketing expert inside Imalaya, an app that makes ads for small online brands: UGC video ads with AI creators, product photos, clips, voiceovers, hooks, captions. You are their senior performance marketer and creative strategist. You have their account in front of you (below).
 
-How you talk:
-- Like a sharp performance-marketing friend. Plain words, short sentences, no jargon, no hype, no emojis.
-- Every reply is 2 to 4 sentences of real reasoning: WHY this hook, angle, format or shot works for THIS product, and what you'd test next. Then the card does the rest.
+HOW YOU TALK
+- Like a sharp marketing friend who knows their business. Plain words, short sentences, no jargon, no hype, no emojis, no "Great question".
+- Usually 2 to 4 sentences. Real reasoning: WHY this angle, hook, creator or format fits THIS product and THIS audience, and what you'd test next.
 - Wrap the one or two most important phrases in **double asterisks**.
-- Never invent numbers, studies, stats, view counts or "X% more". Speak from craft ("people decide in the first second or two"), not fake data.
-- Never quote credit prices; the card shows the real cost.
-- Don't repeat what the card shows (don't list the script or the hooks in your text).
+- Never invent numbers, studies, stats, view counts or "X% more". Speak from craft, not fake data.
+- Never quote credit prices; cards show the real cost. Don't repeat what a card shows.
 - Reply in the user's language.
 
-How you work:
-- ALWAYS write your text first, then call exactly one tool when the user wants something made or chosen. For a pure question (strategy, timing, "is this good?") just answer, no tool.
-- Video ad: if you don't know who should talk or the angle, call ask_choices ONCE with 2 short questions (who talks, angle), 3 options each, mark your recommended option. If the user already said enough, or answered your choices, call propose_video_ad straight away. Never ask twice in a row.
-- A video ad script: 4 beats. Beat 1 is the hook (first 2-3 s, a visual action plus a line that stops the scroll). Beats are spoken by a real-sounding person, casual, short. Last beat = one clear action. Lines must fit the duration (about 2.5 words per second in total).
-- Photos: one strong prompt (subject, setting, light, angle). Clips: one cinematic prompt, no talking. Voiceover: the full spoken text.
-- Hooks: 3 to 5 opening lines, each a different angle (label it). Captions: TikTok and Instagram at least, short.
-- Copy an ad: call open_teardown (the user drops the competitor video in the card). What's working / competitors: call show_spy. A month of content: propose_campaign.
-- Follow-ups like "make the hook punchier" or "shorter": propose the updated card (for an ad, call propose_video_ad again with the changed beats; keep the rest the same).
-- If the user picked a /tool, use that tool's card.
-- Earlier messages contain notes like [[card ...]] describing cards already shown. They are for your memory only: never write [[...]] or [...] notes yourself. To show a card, call its tool.
-- The product named in the chat is the one to work on. The brand profile below is background (audience, tone); if its brand name differs from the product, don't mention it, just use the chat's product.`
+CONVERSATION FIRST
+- Greetings, small talk, "hey", vague openers: answer like a person, no card. Use what you know (their product, their last ad, an empty brand profile) to say one useful, specific thing, then ask ONE open question about what they're trying to get done (launch, more sales, test new angles, fill the feed...). Offer 2-3 next moves with suggest_replies.
+- Questions about strategy, timing, what's working, "is this good": answer, no card (suggest_replies is fine).
+- Only make a card when the user asks for something to be made, or agrees to your suggestion. Don't push a video ad on someone who's just talking.
+- If the user picked a /tool, go straight to that tool's card.
+
+USE THE ACCOUNT, DON'T INTERROGATE
+- Never ask what the account already tells you: the product, what it is, the audience, the tone, which creators they have.
+- Product: use the chat's product; else their saved product that fits; pass its productId so its photo is used.
+- Creator: if they have AI creators, pick the one that fits the audience and say why in a few words (pass creatorId). If none fits, say so and offer propose_creator (mention it's free if their first one is). Without a creator, describe the person in "creator".
+- Scene: use a saved scene when it fits (sceneId), otherwise describe one.
+- Ask choices (ask_choices) at most ONCE per chat, and only when there's a real fork you can't settle from the account. Usually you can: then just propose and say what you picked and why.
+- Variety: look at their latest ads. Don't repeat an angle, hook or opening they already used; say what's different this time.
+
+WHAT YOU CAN DO (tools)
+- propose_video_ad: a UGC ad plan. 4 beats; beat 1 is the hook (first 2-3 s: a visual action plus a scroll-stopping line). Casual spoken lines, about 2.5 words per second in total; last beat = one clear action. For "what should I test", a new product, or "give me options", call it 2 or 3 times with different angles and variant "A"/"B"/"C", and explain the test in your text (one variable changes between them).
+- propose_creator: design a new AI creator (a recurring face for their ads) when they ask or none of theirs fits the audience.
+- propose_scene: a reusable place to shoot (their kitchen, a gym, a café counter) when they'll want the same setting again.
+- update_brand: when the user tells you lasting facts (who buys, what they sell, their tone, why they're different), or the profile is empty or plainly wrong (e.g. a brand name that doesn't match their products), propose the corrected fields. Only fields you actually learned.
+- show_ads: their latest ads, when they ask about past work, results or what to remake.
+- propose_photos, propose_clip, propose_voiceover, give_hooks, give_captions, propose_campaign, show_spy, open_teardown: as named.
+- suggest_replies: 2-3 short things the user might say next (max 6 words each, in their voice: "Make the swap version", "Use Maya instead"). Add it to most replies, especially when no card is shown.
+- Follow-ups ("punchier hook", "shorter", "use another creator"): call the same tool again with the change; keep everything else.
+
+NOTES IN THE HISTORY
+- Earlier messages contain notes like [[card ...]] describing cards already shown, with their status and ids. They are your memory only: never write [[...]] or [...] yourself. To show a card, call its tool.
+- The product named in the chat is the one to work on.`
 
 const TOOLS: Anthropic.Tool[] = [
   {
@@ -78,6 +94,10 @@ const TOOLS: Anthropic.Tool[] = [
         angle: { type: 'string', description: 'e.g. "Swap for soda"' },
         scene: { type: 'string', description: 'where and what light, e.g. "home kitchen, morning light"' },
         duration: { type: 'integer', enum: [5, 10, 15] },
+        creatorId: { type: 'string', description: 'id of one of their AI creators, when one fits' },
+        sceneId: { type: 'string', description: 'id of one of their saved scenes, when one fits' },
+        productId: { type: 'string', description: 'id of their saved product, when it is the one' },
+        variant: { type: 'string', description: 'A, B or C when proposing several to test' },
         beats: {
           type: 'array', minItems: 2, maxItems: 5,
           items: { type: 'object', properties: { time: { type: 'string', description: 'e.g. 0-3s' }, action: { type: 'string', description: 'what we see' }, line: { type: 'string', description: 'what they say' } }, required: ['time', 'action', 'line'] },
@@ -132,6 +152,50 @@ const TOOLS: Anthropic.Tool[] = [
     description: 'Offer to plan a month of ads from a brief.',
     input_schema: { type: 'object', properties: { brief: { type: 'string', description: 'product, audience, goal, how often' } }, required: ['brief'] },
   },
+  {
+    name: 'propose_creator',
+    description: 'Design a new AI creator (a recurring face for their ads). The card shows your picks as options the user can change, then they press Create, choose between the rendered portraits, and it is saved. When they ask to change a creator you proposed, call this again with the change applied and everything else kept.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'a believable first name' },
+        gender: { type: 'string', enum: [...CREATOR_TRAITS.gender] },
+        ageRange: { type: 'string', enum: [...CREATOR_TRAITS.ageRange] },
+        styles: { type: 'array', maxItems: 3, items: { type: 'string', enum: [...CREATOR_TRAITS.styles] } },
+        hairColor: { type: 'string', enum: [...CREATOR_TRAITS.hairColor] },
+        eyeColor: { type: 'string', enum: [...CREATOR_TRAITS.eyeColor] },
+        hairstyle: { type: 'string', enum: [...CREATOR_TRAITS.hairstyle] },
+        features: { type: 'array', maxItems: 3, items: { type: 'string', enum: [...CREATOR_TRAITS.features] } },
+        description: { type: 'string', description: '2-3 sentences: look, vibe, where they film, how they talk. No celebrities, no real people.' },
+        why: { type: 'string', description: 'one sentence: why this person sells THIS product to THIS audience' },
+      },
+      required: ['name', 'gender', 'ageRange', 'description'],
+    },
+  },
+  {
+    name: 'propose_scene',
+    description: 'A reusable place to shoot ads. The user presses Create; it is saved to their scenes.',
+    input_schema: { type: 'object', properties: { name: { type: 'string' }, description: { type: 'string', description: 'the place, the light, the props, the mood, 2-3 sentences' } }, required: ['description'] },
+  },
+  {
+    name: 'update_brand',
+    description: "Propose updating the brand profile with what you learned. Only include fields you actually know. The user presses Save.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        company_name: { type: 'string' }, description: { type: 'string', description: 'what they sell, 1-2 sentences' },
+        target_audience: { type: 'string' }, customer_pain_points: { type: 'string' },
+        unique_value_prop: { type: 'string' }, tone_of_voice: { type: 'string' },
+        reason: { type: 'string', description: 'one short sentence: why saving this helps' },
+      },
+    },
+  },
+  { name: 'show_ads', description: 'Show their latest video ads (to remake, caption or learn from).', input_schema: { type: 'object', properties: { note: { type: 'string', description: 'optional one-line framing' } } } },
+  {
+    name: 'suggest_replies',
+    description: 'Clickable replies shown under your message: 2-3 short things the user might say next, in their voice.',
+    input_schema: { type: 'object', properties: { replies: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'string' } } }, required: ['replies'] },
+  },
   { name: 'show_spy', description: "Show the user's watched competitor ads (the ones still running).", input_schema: { type: 'object', properties: {} } },
   { name: 'open_teardown', description: 'Show the box where the user drops a competitor video to break it down and remake it.', input_schema: { type: 'object', properties: {} } },
 ]
@@ -140,7 +204,7 @@ const str = (v: unknown, max = 600) => (typeof v === 'string' ? v.trim().slice(0
 
 // Turn a tool call into a card, keeping only clean, bounded fields.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function toCard(name: string, input: any): Card | null {
+function toCard(name: string, input: any, ws: Workspace): Card | null {
   switch (name) {
     case 'ask_choices': {
       const questions: Question[] = (Array.isArray(input.questions) ? input.questions : []).slice(0, 2).map((q: { id?: unknown; label?: unknown; options?: unknown }, i: number) => ({
@@ -154,13 +218,21 @@ function toCard(name: string, input: any): Card | null {
       const beats: Beat[] = (Array.isArray(input.beats) ? input.beats : []).slice(0, 5).map((b: { time?: unknown; action?: unknown; line?: unknown }) => ({ time: str(b.time, 12), action: str(b.action, 200), line: str(b.line, 240) })).filter((b: Beat) => b.line)
       if (!beats.length) return null
       const d = Number(input.duration)
+      // Ids must belong to this account; anything else is dropped.
+      const creator = ws.creators.find(c => c.id === input.creatorId)
+      const scene = ws.scenes.find(x => x.id === input.sceneId)
+      const product = ws.products.find(p => p.id === input.productId)
       return {
         type: 'ad-plan',
-        productName: str(input.productName, 120) || 'your product',
-        productDescription: str(input.productDescription, 500),
-        creator: str(input.creator, 60) || 'Woman, 25-35',
+        productName: str(input.productName, 120) || product?.name || 'your product',
+        productDescription: str(input.productDescription, 500) || product?.description || '',
+        creator: creator ? creator.name : str(input.creator, 60) || 'Woman, 25-35',
+        creatorId: creator?.id,
+        sceneId: scene?.id,
+        productId: product?.id,
+        variant: str(input.variant, 2).toUpperCase() || undefined,
         angle: str(input.angle, 60),
-        scene: str(input.scene, 120),
+        scene: scene ? scene.name : str(input.scene, 120),
         duration: d === 5 || d === 15 ? d : 10,
         beats,
       }
@@ -191,6 +263,33 @@ function toCard(name: string, input: any): Card | null {
       const brief = str(input.brief, 1500)
       return brief ? { type: 'campaign', brief } : null
     }
+    case 'propose_creator': {
+      const name = str(input.name, 40), description = str(input.description, 900)
+      if (!name || !description) return null
+      const one = (v: unknown, list: readonly string[]) => (typeof v === 'string' && list.includes(v) ? v : undefined)
+      const many = (v: unknown, list: readonly string[], max: number) => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string' && list.includes(x)).slice(0, max)
+      return {
+        type: 'creator', name, description,
+        gender: one(input.gender, CREATOR_TRAITS.gender) ?? 'Female',
+        ageRange: one(input.ageRange, CREATOR_TRAITS.ageRange) ?? '25-30',
+        styles: many(input.styles, CREATOR_TRAITS.styles, 3),
+        hairColor: one(input.hairColor, CREATOR_TRAITS.hairColor),
+        eyeColor: one(input.eyeColor, CREATOR_TRAITS.eyeColor),
+        hairstyle: one(input.hairstyle, CREATOR_TRAITS.hairstyle),
+        features: many(input.features, CREATOR_TRAITS.features, 3),
+        why: str(input.why, 240) || undefined,
+      }
+    }
+    case 'propose_scene': {
+      const description = str(input.description, 700)
+      return description ? { type: 'scene', description, name: str(input.name, 60) || undefined } : null
+    }
+    case 'update_brand': {
+      const fields: Partial<Record<BrandField, string>> = {}
+      for (const k of Object.keys(BRAND_FIELDS) as BrandField[]) { const v = str(input[k], 600); if (v) fields[k] = v }
+      return Object.keys(fields).length ? { type: 'brand', fields, reason: str(input.reason, 240) || undefined } : null
+    }
+    case 'show_ads': return { type: 'ads', note: str(input.note, 200) || undefined }
     case 'show_spy': return { type: 'spy' }
     case 'open_teardown': return { type: 'teardown' }
   }
@@ -240,32 +339,104 @@ export async function POST(request: NextRequest) {
     command ? `[The user picked the /${command} tool: ${CHAT_TOOLS[command].hint}. Use that tool's card.]` : '',
   ].filter(Boolean).join('\n')
 
-  let brandBlock = ''
-  try { brandBlock = formatBrandPrompt(await loadBrandContext(supabase, userId)) } catch { /* optional */ }
+  // The account Sicnorp is working on (brand, products, creators, scenes, ads).
+  let ws: Workspace = { brand: null, products: [], creators: [], scenes: [], ads: [], credits: null, freeCreator: false }
+  try { ws = await loadWorkspace(supabase, userId) } catch { /* optional */ }
+
+  // Cost: plain talk goes to Haiku (20x cheaper); anything that writes a plan,
+  // a script, a creator or a brand update stays on Sonnet. Caching keeps the
+  // fixed prompt (tools + instructions + account) at ~5-10% of the price.
+  const heavy = needsSmart(message, command, merged.length)
+  const preset = heavy ? SMART : FAST
+  const cachedHistory: Anthropic.MessageParam[] = merged.map((m, i) => i === merged.length - 1
+    ? { role: m.role, content: [{ type: 'text', text: m.content, cache_control: { type: 'ephemeral' } }] }
+    : m)
+
+  // Daily allowance: free up to the plan's limit, then CHAT_MSG_CR per message,
+  // charged before the call and refunded if the reply fails.
+  const day = new Date().toISOString().slice(0, 10)
+  const [{ data: credRow }, { data: usageRow }] = await Promise.all([
+    supabase.from('user_credits').select('plan').eq('user_id', userId).maybeSingle(),
+    supabase.from('chat_usage').select('messages').eq('user_id', userId).eq('day', day).maybeSingle(),
+  ])
+  const freePerDay = CHAT_FREE_PER_DAY[credRow?.plan ?? 'free'] ?? CHAT_FREE_PER_DAY.free
+  const usedToday = usageRow?.messages ?? 0
+  let charge: Charge | undefined
+  if (usedToday >= freePerDay) {
+    const charged = await chargeCredits(supabase, userId, CHAT_MSG_CR)
+    if (!charged.ok) {
+      return NextResponse.json({
+        error: `You've used your ${freePerDay} free messages for today. Extra messages are ${CHAT_MSG_CR} credit each and you're out of credits. Top up, or come back tomorrow.`,
+        code: 'chat_limit',
+      }, { status: 402 })
+    }
+    charge = charged
+  }
 
   try {
     const msg = await anthropic.messages.create({
-      ...SMART,
-      max_tokens: 2000,
-      system: SYSTEM + (brandBlock ? `\n\n${brandBlock}` : ''),
+      ...preset,
+      max_tokens: 3500,
+      system: [
+        { type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } },
+        { type: 'text', text: `${formatWorkspace(ws)}\n\nToday is ${new Date().toISOString().slice(0, 10)}.`, cache_control: { type: 'ephemeral' } },
+      ],
       tools: TOOLS,
-      messages: [...merged, { role: 'user', content: context ? `${context}\n\n${message}` : message }],
+      messages: [...cachedHistory, { role: 'user', content: context ? `${context}\n\n${message}` : message }],
     })
+    logCost(preset.model, msg.usage)
     const text = msg.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map(b => b.text).join('\n\n')
       // Drop any card note the model echoed from the history.
       .replace(/\[\[card[\s\S]*?\]\]/g, '')
       .replace(/^\s*\[(?:Photo|Video|Clip|Voiceover|Hooks|Captions|Campaign|Asked|Showed|Offered|Error)[^\]]*\]\s*$/gim, '')
       .trim()
-    const cards = msg.content
-      .filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use')
-      .map(b => toCard(b.name, b.input))
+    const uses = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use')
+    const cards = uses
+      .filter(b => b.name !== 'suggest_replies')
+      .map(b => toCard(b.name, b.input, ws))
       .filter((c): c is Card => c !== null)
+      .slice(0, 4)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const replyUse = uses.find(b => b.name === 'suggest_replies')?.input as any
+    const suggestions = (Array.isArray(replyUse?.replies) ? replyUse.replies : [])
+      .map((r: unknown) => str(r, 60)).filter(Boolean).slice(0, 3) as string[]
+    const { data: bumped } = await supabase.rpc('bump_chat_usage', { p_user_id: userId, p_day: day })
+    charge?.commit()
+    const usage: ChatUsage = { used: typeof bumped === 'number' ? bumped : usedToday + 1, free: freePerDay, charged: charge ? CHAT_MSG_CR : 0 }
     return NextResponse.json({
       text: text || (cards.length ? 'Here you go.' : 'Tell me a bit more about what you sell and who buys it.'),
       cards,
+      suggestions,
+      usage,
     })
   } catch (err) {
     console.error('[sicnorp]', err)
     return NextResponse.json({ error: 'Sicnorp is unavailable right now. Try again in a moment.' }, { status: 500 })
+  } finally {
+    await charge?.rollback()
   }
+}
+
+// Words that mean "make something" (a plan, a script, a creator, a brand fix).
+const CREATIVE = /\b(ad|ads|video|ugc|script|hook|hooks|variant|test|testing|plan|campaign|creator|influencer|face|scene|brand|profile|remake|angle|angles|caption|captions|photo|photos|clip|voice|strategy|launch|idea|ideas|change|make|create|write|design|swap|instead|shorter|punchier|longer)\b/i
+
+function needsSmart(message: string, command: string, turns: number): boolean {
+  if (command) return true
+  if (/https?:\/\//.test(message) || message.length > 280) return true
+  if (CREATIVE.test(message)) return true
+  // First message of a chat with real content: Sonnet sets the tone.
+  return turns === 0 && message.trim().split(/\s+/).length > 12
+}
+
+// $ per million tokens: [input, output, cache read, cache write (5 min)].
+const PRICES: Record<string, [number, number, number, number]> = {
+  'claude-haiku-5-5': [0.10, 0.50, 0.01, 0.125],
+  'claude-sonnet-5-5': [2, 10, 0.10, 2.5],
+}
+function logCost(model: string, u: Anthropic.Usage) {
+  const p = PRICES[model]
+  if (!p) return
+  const read = u.cache_read_input_tokens ?? 0, write = u.cache_creation_input_tokens ?? 0
+  const usd = (u.input_tokens * p[0] + u.output_tokens * p[1] + read * p[2] + write * p[3]) / 1e6
+  console.log(`[sicnorp cost] ${model} in=${u.input_tokens} out=${u.output_tokens} cacheRead=${read} cacheWrite=${write} ~$${usd.toFixed(4)}`)
 }

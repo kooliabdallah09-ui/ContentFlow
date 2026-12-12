@@ -31,6 +31,14 @@ export type Card =
       duration: 5 | 10 | 15
       /** Video engine; MAGI-2 only shows for accounts allowed to use it. */
       engine?: 'seedance-2' | 'magi-2'
+      /** A saved AI creator (user_influencers) who stars in it, when one fits. */
+      creatorId?: string
+      /** A saved scene (user_scenes) to shoot in. */
+      sceneId?: string
+      /** A saved product (user_studio_products); its photo is sent as the product reference. */
+      productId?: string
+      /** Variant label when Sicnorp proposes several ads to test against each other. */
+      variant?: string
       beats: Beat[]
       // Run state lives on the plan card itself so a reopened chat shows where it got to.
       stage?: RunStage
@@ -47,10 +55,43 @@ export type Card =
   | { type: 'hooks'; hooks: { label: string; line: string }[] }
   | { type: 'captions'; posts: { platform: string; text: string }[] }
   | { type: 'campaign'; brief: string; stage?: RunStage; campaignId?: string; shots?: { title: string; format: string }[]; error?: string }
+  | {
+      type: 'creator'
+      name: string; gender: string; ageRange: string; styles: string[]; description: string; why?: string
+      hairColor?: string; eyeColor?: string; hairstyle?: string; features?: string[]
+      /** 'pro' = Nano Banana 3, 'nb2' = the cheaper model. */
+      model?: 'pro' | 'nb2'
+      /** True while the "change something" box is open. */
+      editing?: boolean
+      stage?: 'idle' | 'making' | 'pick' | 'saving' | 'done' | 'error'
+      candidates?: { url: string; vibe: string }[]
+      /** The draft identity + refs /api/influencers returns; sent back to finalize. */
+      draft?: unknown
+      creatorId?: string; portrait?: string; handle?: string | null; creditsUsed?: number; error?: string
+    }
+  | { type: 'scene'; description: string; name?: string; stage?: RunStage; sceneId?: string; image?: string; creditsUsed?: number; error?: string }
+  | {
+      type: 'brand'
+      /** Only the fields Sicnorp learned; everything else in the profile stays as it is. */
+      fields: Partial<Record<BrandField, string>>
+      reason?: string
+      stage?: 'idle' | 'saving' | 'done' | 'error'; error?: string
+    }
+  | { type: 'ads'; note?: string }
   | { type: 'spy' }
   | { type: 'teardown' }
   | { type: 'open'; toolId: string; href: string; label: string; sub?: string }
   | { type: 'error'; message: string }
+
+export const BRAND_FIELDS = {
+  company_name: 'Brand name',
+  description: 'What you sell',
+  target_audience: 'Audience',
+  customer_pain_points: 'Their problem',
+  unique_value_prop: 'Why you',
+  tone_of_voice: 'Tone',
+} as const
+export type BrandField = keyof typeof BRAND_FIELDS
 
 export interface ChatMessage {
   id: string
@@ -78,7 +119,29 @@ export const CHAT_TOOLS: Record<string, { label: string; hint: string }> = {
   teardown: { label: 'Copy an ad', hint: 'break down a competitor video and remake it' },
   spy: { label: 'Spy', hint: 'competitor ads that keep running' },
   campaign: { label: 'Campaign', hint: 'a month of ads, planned' },
+  creators: { label: 'New creator', hint: 'design a new AI creator for the ads' },
+  scenes: { label: 'New scene', hint: 'a reusable place to shoot the ads' },
+  brand: { label: 'Brand profile', hint: 'set or fix the brand profile: audience, tone, what you sell' },
+  library: { label: 'Past ads', hint: 'look at the ads made so far, to remake or caption them' },
   ask: { label: 'Ask', hint: 'questions about marketing or the app' },
 }
 
 export const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+
+// The same trait options as the Creators page (/influencers), so a creator
+// made in chat is built exactly like one made there.
+export const CREATOR_TRAITS = {
+  gender: ['Female', 'Male'],
+  ageRange: ['18-24', '25-30', '31-37', '38-45', '46-55', '56-65', '66-75', '76-85'],
+  styles: ['Luxury', 'Lifestyle', 'Fitness', 'Casual', 'Streetwear', 'Artistic', 'Corporate', 'Soft Girl', 'Edgy', 'Minimalist'],
+  hairColor: ['Black', 'Dark Brown', 'Light Brown', 'Blonde', 'Platinum Blonde', 'Red', 'Auburn', 'Ginger', 'Grey', 'White', 'Pink', 'Blue'],
+  eyeColor: ['Brown', 'Dark Brown', 'Hazel', 'Green', 'Blue', 'Grey', 'Amber', 'Black'],
+  hairstyle: ['Long straight', 'Long wavy', 'Curly', 'Coily', 'Bob', 'Pixie cut', 'Shoulder-length', 'Ponytail', 'Messy bun', 'Braids', 'Slicked back', 'Buzz cut', 'Short textured', 'Man bun', 'Fade', 'Skin fade', 'Taper fade', 'Undercut', 'Pompadour', 'Quiff', 'Crew cut', 'French crop', 'Side part', 'Curtains', 'Textured crop', 'Waves', 'Locs', 'Shag', 'Afro', 'Coiled locs'],
+  features: ['Freckles', 'Dimples', 'Beauty mark', 'Rosy cheeks', 'High cheekbones', 'Strong jawline', 'Full lips', 'Glasses', 'Light stubble', 'Full beard', 'Gap teeth', 'Monolid eyes'],
+} as const
+
+// Sicnorp chat allowance: free messages per day (UTC) by plan. Past it, each
+// message costs CHAT_MSG_CR (about 3x what a cached Sonnet reply costs us).
+export const CHAT_FREE_PER_DAY: Record<string, number> = { free: 20, starter: 60, pro: 150, agency: 300 }
+export const CHAT_MSG_CR = 1
+export interface ChatUsage { used: number; free: number; charged: number }

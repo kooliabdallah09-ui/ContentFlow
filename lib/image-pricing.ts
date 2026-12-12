@@ -20,3 +20,9 @@ export const CAROUSEL_SLIDE_NB2_CR = 3
 
 export const SCENE_CREATE_CR = NB_PRO_IMAGE_CR
 export const SCENE_CREATE_NB2_CR = 4
+
+// A new AI creator: identity sheet + 4 portrait candidates on the premium
+// model (charged up front by /api/influencers; the account's first one is free).
+// Kept in step with INFLUENCER_CANDIDATES_CR in that route.
+export const CREATOR_CREATE_CR = 20
+export const CREATOR_CREATE_NB2_CR = 13 // same on the cheaper image model

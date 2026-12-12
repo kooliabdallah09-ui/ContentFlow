@@ -17,15 +17,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useRouter } from 'next/navigation'
 import { useCredits } from '@/lib/CreditsContext'
 import { useVisibleTools, ToolIcon } from '@/components/AllTools'
+import type { Workspace } from '@/lib/sicnorp-workspace'
 import type { Tool } from '@/lib/tools'
-import { CHAT_TOOLS, SICNORP, newId, type Card, type ChatKind, type ChatMessage } from '@/lib/sicnorp'
+import { CHAT_TOOLS, SICNORP, newId, type Card, type ChatKind, type ChatMessage, type ChatUsage, CHAT_MSG_CR } from '@/lib/sicnorp'
 import { authToken, createChat, deleteChat, loadChat, saveChat } from '@/lib/conversations-client'
 import { SicnorpMark } from './SicnorpMark'
 import { CardView, IC, Svg, type CardCtx, type ProductImage } from './Cards'
 
 export interface ChatStart { q?: string; mode?: string; tool?: string; product?: string }
 
-const MODE_TOOL: Record<string, string> = { ad: 'ugc', img: 'image', copy: 'teardown', spy: 'spy', plan: 'campaign' }
 const TOOL_KIND: Record<string, ChatKind> = { ugc: 'ad', image: 'img', video: 'ad', teardown: 'copy', spy: 'spy', campaign: 'plan' }
 const isUrl = (s: string) => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(s.trim()) && !/\s/.test(s.trim())
 const WORD_MS = 22
@@ -34,18 +34,46 @@ const WORD_MS = 22
 function cardSummary(c: Card): string {
   switch (c.type) {
     case 'questions': return `[[card Asked: ${c.questions.map(q => `${q.label} (${q.options.map(o => o.label).join(' / ')})`).join('; ')}${c.answered ? `. User chose: ${Object.values(c.answered).join(', ')}` : ''}]]`
-    case 'ad-plan': return `[[card Video ad plan for ${c.productName}: ${c.creator}, ${c.angle}, ${c.scene}, ${c.duration}s. Lines: ${c.beats.map(b => b.line).join(' | ')}. Status: ${c.stage === 'done' ? 'made' : c.stage && c.stage !== 'idle' ? c.stage : 'not made yet'}]]`
+    case 'ad-plan': return `[[card Video ad plan${c.variant ? ` (variant ${c.variant})` : ''} for ${c.productName}: ${c.creator}${c.creatorId ? ` [creatorId ${c.creatorId}]` : ''}, ${c.angle}, ${c.scene}, ${c.duration}s. Lines: ${c.beats.map(b => b.line).join(' | ')}. Status: ${c.stage === 'done' ? 'made' : c.stage && c.stage !== 'idle' ? c.stage : 'not made yet'}]]`
     case 'photos': return `[[card Photo card: ${c.prompt}. ${c.stage === 'done' ? 'Made.' : 'Not made yet.'}]]`
     case 'clip': return `[[card Clip card: ${c.prompt}. ${c.stage === 'done' ? 'Made.' : 'Not made yet.'}]]`
     case 'voice': return `[[card Voiceover card (${c.voiceId}): ${c.text}]]`
     case 'hooks': return `[[card Hooks shown: ${c.hooks.map(h => `${h.label}: ${h.line}`).join(' | ')}]]`
     case 'captions': return `[[card Captions shown: ${c.posts.map(p => `${p.platform}: ${p.text}`).join(' | ')}]]`
     case 'campaign': return `[[card Campaign card: ${c.brief}${c.stage === 'done' ? ' (planned)' : ''}]]`
+    case 'creator': return `[[card AI creator ${c.name} (${[c.gender, c.ageRange, c.styles.join('/'), c.hairColor && `${c.hairColor} hair`, c.hairstyle, c.eyeColor && `${c.eyeColor} eyes`, ...(c.features ?? [])].filter(Boolean).join(', ')}; look: ${c.description}): ${c.stage === 'done' ? `CREATED [creatorId ${c.creatorId}]` : c.stage === 'pick' ? 'portraits made, user is picking' : 'proposed, not created yet'}]]`
+    case 'scene': return `[[card Scene: ${c.description}. ${c.stage === 'done' ? `CREATED [sceneId ${c.sceneId}]` : 'Not created yet.'}]]`
+    case 'brand': return `[[card Brand profile update: ${Object.entries(c.fields).map(([k, v]) => `${k}=${v}`).join('; ')}. ${c.stage === 'done' ? 'SAVED' : 'Not saved yet.'}]]`
+    case 'ads': return '[[card Showed the latest ads]]'
     case 'spy': return '[[card Showed the Spy list of competitor ads]]'
     case 'teardown': return '[[card Showed the ad teardown box]]'
     case 'open': return `[[card Offered to open ${c.label}]]`
     case 'error': return `[[card Error: ${c.message}]]`
   }
+}
+
+// Openers built from the account, so the first screen isn't the same for everyone.
+function starters(ws: Workspace | null, product: string | null): string[] {
+  const p = product || ws?.products[0]?.name || null
+  const own = ws?.creators.filter(c => !c.seed) ?? []
+  const out: string[] = []
+  if (p) out.push(`What should I test next for ${p}?`)
+  else out.push('Help me plan my first ad')
+  if (ws && !own.length) out.push(ws.freeCreator ? 'Create my first AI creator' : 'Design a new AI creator for my ads')
+  else if (own[0] && p) out.push(`A ${p} ad with ${own[0].name}`)
+  if (ws && ws.ads.length) out.push('Look at my last ads with me')
+  else if (p) out.push(`3 hooks for ${p}`)
+  if (ws && !ws.brand?.targetAudience) out.push('Set up my brand profile')
+  return out.slice(0, 3)
+}
+
+function helloLine(ws: Workspace | null, product: string | null): string {
+  if (!ws) return 'Your marketing expert. Tell me what you sell, or type / for a tool.'
+  const made = ws.ads.filter(a => a.status === 'completed').length
+  const p = product || ws.products[0]?.name
+  if (made && p) return `Your marketing expert. I've seen your last ${made === 1 ? 'ad' : `${made} ads`} for ${ws.ads[0].product}. Where do you want to take ${p} next?`
+  if (p) return `Your marketing expert. Tell me what you're after with ${p}, or type / for a tool.`
+  return 'Your marketing expert. Tell me what you sell, or type / for a tool.'
 }
 
 function RichText({ text, animate }: { text: string; animate: boolean }) {
@@ -115,6 +143,24 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
   const [hi, setHi] = useState(0)
   const [attachOpen, setAttachOpen] = useState(false)
   const [lined, setLined] = useState(false)
+  const [ws, setWs] = useState<Workspace | null>(null)
+  const [usage, setUsage] = useState<ChatUsage | null>(null)
+
+  // The account (products, creators, scenes, latest ads) for the personal
+  // suggestions and the pickers on cards. Sicnorp reads it server-side too.
+  const loadWs = useCallback(async () => {
+    try {
+      const token = await authToken()
+      if (!token) return
+      const r = await fetch('/api/chat/sicnorp/workspace', { headers: { Authorization: `Bearer ${token}` } })
+      if (r.ok) {
+        const d = await r.json()
+        setWs(d)
+        if (d.usage) setUsage(d.usage)
+      }
+    } catch { /* suggestions fall back to generic ones */ }
+  }, [])
+  useEffect(() => { const t = setTimeout(() => { void loadWs() }, 0); return () => clearTimeout(t) }, [loadWs])
 
   // Latest values for async code (sends that await the network).
   const msgsRef = useRef(messages)
@@ -243,7 +289,7 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
         if (r.ok && p.productName) {
           setProduct(p.productName)
           productRef.current = p.productName
-          message = `Here's my product page: ${url}\nProduct: ${p.productName}\n${p.productDescription ?? ''}\n${p.benefits ? `Benefits: ${p.benefits}` : ''}${p.price ? `\nPrice: ${p.price}` : ''}\nMake me a video ad for it.`
+          message = `Here's my product page: ${url}\nProduct: ${p.productName}\n${p.productDescription ?? ''}\n${p.benefits ? `Benefits: ${p.benefits}` : ''}${p.price ? `\nPrice: ${p.price}` : ''}\nLook at it and tell me what you'd make first.`
         } else {
           message = `Here's my product page: ${url} (I couldn't read it automatically). Ask me what the product is.`
         }
@@ -260,13 +306,20 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
       const cards: Card[] = Array.isArray(data.cards) ? data.cards : []
       const plan = cards.find(c => c.type === 'ad-plan')
       if (plan && plan.type === 'ad-plan' && !productRef.current) { setProduct(plan.productName); productRef.current = plan.productName }
-      push({ role: 'sicnorp', text: data.text, cards })
+      const suggestions: string[] = Array.isArray(data.suggestions) ? data.suggestions.filter((x: unknown) => typeof x === 'string').slice(0, 3) : []
+      push({ role: 'sicnorp', text: data.text, cards, suggestions: suggestions.length ? suggestions : undefined })
+      if (data.usage) {
+        setUsage(data.usage)
+        if (data.usage.charged) refreshCredits()
+      }
+      // A card may have changed the account (new creator, brand...): refresh what we know.
+      if (cards.some(c => c.type === 'creator' || c.type === 'scene' || c.type === 'brand')) void loadWs()
     } catch (e) {
       push({ role: 'sicnorp', text: '', cards: [{ type: 'error', message: e instanceof Error ? e.message : 'Something went wrong.' }] })
     } finally {
       setThinking(false)
     }
-  }, [thinking, push, ensureChat])
+  }, [thinking, push, ensureChat, loadWs, refreshCredits])
 
   const pickTool = useCallback(async (tool: Tool) => {
     setText('')
@@ -284,7 +337,10 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
   useEffect(() => {
     if (started.current || chatId || !start) return
     started.current = true
-    const cmd = start.tool || (start.mode ? MODE_TOOL[start.mode] : undefined)
+    // Only a tool the user explicitly picked becomes a /command. The Home tab
+    // (Video ad, Photos...) is just where they were: typing "hey" starts a
+    // plain conversation with Sicnorp, who decides with them what to make.
+    const cmd = start.tool || undefined
     const tool = cmd ? tools.find(t => t.id === cmd) : undefined
     setTimeout(() => {
       if (start.q?.trim()) void send(start.q, cmd && CHAT_TOOLS[cmd] && cmd !== 'spy' && cmd !== 'teardown' ? cmd : null)
@@ -297,6 +353,8 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
   const ctxFor = useCallback((msgId: string, index: number): CardCtx => ({
     product,
     productImage,
+    ws,
+    reloadWs: () => { void loadWs() },
     fresh: fresh.has(msgId),
     token: authToken,
     refreshCredits: () => { void refreshCredits() },
@@ -308,7 +366,7 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
       void send(t, c ?? null)
     },
     note: (t, suggestions) => { push({ role: 'sicnorp', text: t, suggestions }) },
-  }), [product, productImage, fresh, refreshCredits, send, push])
+  }), [product, productImage, ws, loadWs, fresh, refreshCredits, send, push])
 
   // "/" menu
   const slash = text.startsWith('/') && !/\s/.test(text.trim())
@@ -387,14 +445,10 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
             <div className="sx-hello">
               <SicnorpMark size={52} />
               <b>{SICNORP}</b>
-              <span>Your marketing expert. Tell me what you sell, or type / for a tool.</span>
+              <span>{helloLine(ws, product)}</span>
               {!messages.length && !thinking ? (
                 <div className="sx-starters">
-                  {[
-                    product ? `A video ad for ${product}` : 'A video ad for my product',
-                    product ? `Photos of ${product} on a clean background` : 'Product photos on a clean background',
-                    '3 hooks to test',
-                  ].map(s => <button key={s} className="sx-opt" onClick={() => send(s)}>{s}</button>)}
+                  {starters(ws, product).map(s => <button key={s} className="sx-opt" onClick={() => send(s)}>{s}</button>)}
                   <button className="sx-opt" onClick={() => { const t = tools.find(x => x.id === 'spy'); if (t) void pickTool(t) }}>What&apos;s working in my niche?</button>
                 </div>
               ) : null}
@@ -473,8 +527,16 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
             </div>
           </div>
         </div>
-        <div className="sx-hint">Nothing is spent until you press a card&apos;s button.</div>
+        <div className={`sx-hint${usage && usage.used >= usage.free ? ' paid' : ''}`}>{usageLine(usage)}</div>
       </div>
     </div>
   )
+}
+
+/** The line under the box: free messages left today, or the per-message price past them. */
+function usageLine(u: ChatUsage | null): string {
+  if (!u || u.used < Math.ceil(u.free * 0.5)) return "Chatting is free. Nothing is spent until you press a card's button."
+  const left = u.free - u.used
+  if (left > 0) return `${left} free message${left === 1 ? '' : 's'} left today. After that, ${CHAT_MSG_CR} credit per message.`
+  return `Today's ${u.free} free messages are used. Each message now costs ${CHAT_MSG_CR} credit. Back to free tomorrow.`
 }
