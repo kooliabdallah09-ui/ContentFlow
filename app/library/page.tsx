@@ -30,6 +30,7 @@ type Filter = 'all' | 'ready' | 'rendering'
 
 function getVideoTitle(item: LibraryItem): string {
   if (item.name && item.name !== 'Video' && item.name !== 'unknown') return item.name
+  if (item.metadata?.title) return String(item.metadata.title)
   const src = item.metadata?.source
   if (src === 'ugc') return 'UGC video'
   if (src === 'video') return 'AI video'

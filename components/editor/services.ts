@@ -35,7 +35,7 @@ async function upload(blob: Blob, folder: string, ext: string, onProgress?: (per
     xhr.open('PUT', signedUrl)
     xhr.setRequestHeader('Content-Type', blob.type)
     xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100)) }
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Upload failed (${xhr.status})`)))
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(xhr.status === 413 || /exceeded the maximum|too large/i.test(xhr.responseText) ? 'The video is too big to upload. Export it in 720p, or download it.' : `Upload failed (${xhr.status})`)))
     xhr.onerror = () => reject(new Error('Upload failed'))
     xhr.send(blob)
   })
@@ -74,7 +74,15 @@ export async function askForEdit(project: Project, instruction: string): Promise
   return plan
 }
 
-export async function saveToLibrary(blob: Blob, filename: string, onProgress: (percent: number) => void) {
+/** Puts a finished edit in the Library, next to the ads it was made from. */
+export async function saveToLibrary(blob: Blob, title: string, onProgress: (percent: number) => void) {
+  const path = await upload(blob, 'editor-exports', 'mp4', onProgress)
+  onProgress(100)
+  const videoUrl = getSupabase()!.storage.from('ugc-assets').getPublicUrl(path).data.publicUrl
+  await post('/api/library/save-video', { videoUrl, source: 'editor', title })
+}
+
+export async function saveToDrive(blob: Blob, filename: string, onProgress: (percent: number) => void) {
   const storagePath = await upload(blob, 'drive-tmp', 'mp4', onProgress)
   onProgress(100)
   await post('/api/drive/upload', { storagePath, filename })

@@ -270,7 +270,9 @@
 .ve .ve-dlg-fields{display:flex;flex-direction:column;gap:14px}
 .ve .ve-progress{height:4px;background:var(--raise-2)}.ve .ve-progress i{display:block;height:100%;width:0;background:var(--accent-text)}
 .ve .ve-dlg-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-top:1px solid var(--line)}
-.ve .ve-dlg-foot span{color:var(--mute);font-size:12px}
+.ve .ve-dlg-foot>span{color:var(--mute);font-size:12px}
+.ve .ve-dlg-acts{display:flex;gap:8px;flex:none}
+.ve .ve-dlg-acts>*{white-space:nowrap}
 .ve .ve-scrim,.ve .ve-dock{display:none}
 
 /* ── Smaller laptop ── */
@@ -351,7 +353,7 @@
   .ve input:not([type=range]),.ve textarea,.ve select{font-size:16px;min-height:42px}
   .ve .ve-looks{scrollbar-width:none}.ve .ve-looks::-webkit-scrollbar{display:none}
   .ve .ve-dlg-body{grid-template-columns:90px 1fr;gap:14px}.ve .ve-dlg-body img{width:90px}
-  .ve .ve-dlg-foot{flex-direction:column;align-items:stretch;text-align:center}
+  .ve .ve-dlg-foot{flex-direction:column;align-items:stretch;text-align:center}.ve .ve-dlg-acts>*{flex:1}
 }
 /* Phone held sideways: preview beside the timeline */
 @media (max-height:520px) and (orientation:landscape) and (max-width:960px){

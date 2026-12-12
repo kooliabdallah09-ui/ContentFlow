@@ -30,7 +30,7 @@ import Inspector, { Shortcuts, type Patch } from './Inspector'
 import TransitionTiles from './TransitionTiles'
 import ExportDialog from './ExportDialog'
 import { useEditorProject } from './useEditorProject'
-import { askForEdit, captionProject, loadOutroDefaults, measureAspect, saveToLibrary, type OutroProduct } from './services'
+import { askForEdit, captionProject, loadOutroDefaults, measureAspect, saveToDrive, saveToLibrary, type OutroProduct } from './services'
 import { Icon, IconButton, Slider, Switch, c, clock, type IconType } from './ui'
 import './editor.css'
 
@@ -658,7 +658,7 @@ export default function Editor({ videoUrl = '', aspect = '9:16', adId = '' }: { 
         </div>
       )}
       <div className={c('toast', message && 'show')} role="status">{message}</div>
-      {exporting && <ExportDialog project={project} media={media} thumbnail={exporting.thumbnail} onSaveToLibrary={saveToLibrary} onClose={() => setExporting(null)} />}
+      {exporting && <ExportDialog project={project} media={media} thumbnail={exporting.thumbnail} onSaveToLibrary={saveToLibrary} onSaveToDrive={saveToDrive} onClose={() => setExporting(null)} />}
     </div>,
     document.body,
   )

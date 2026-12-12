@@ -326,7 +326,8 @@ export default function VideoGeneratorPage() {
                     body: JSON.stringify({ contentId, videoUrl: v.videoUrl, status: v.status, error: v.error }),
                   }).catch(() => {})
                 }
-                if (v.status === 'completed' && v.videoUrl) {
+                // With a contentId its Library row exists already.
+                if (!contentId && v.status === 'completed' && v.videoUrl) {
                   fetch('/api/library/save-video', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
