@@ -12,6 +12,8 @@ import { getSupabase } from '@/lib/auth'
 import { showError, showSuccess } from '@/lib/notifications'
 import { daysLive, daysSinceCheck, verdictFor, needsCheck, VERDICT_LABEL, VERDICT_HINT } from '@/lib/watchlist'
 import { X } from 'lucide-react'
+import Trending from '@/components/spy/Trending'
+import type { SpyTeardown } from '@/lib/spy/types'
 
 interface Teardown {
   hook?: string
@@ -38,7 +40,7 @@ interface WatchedAd {
   check_count: number
 }
 
-type Tab = 'running' | 'all'
+type Tab = 'running' | 'all' | 'trending'
 
 function fitBox(el: HTMLElement, w: number, h: number) {
   if (w > 0 && h > 0 && el.parentElement) el.parentElement.style.aspectRatio = `${w} / ${h}`
@@ -83,6 +85,13 @@ export default function SpyPage() {
   }, [token])
 
   useEffect(() => { void load() }, [load])
+  // /watchlist#trending opens the Trending tab (links from Home and chat).
+  useEffect(() => {
+    const fromHash = () => { if (window.location.hash === '#trending') setTab('trending') }
+    queueMicrotask(fromHash)
+    window.addEventListener('hashchange', fromHash)
+    return () => window.removeEventListener('hashchange', fromHash)
+  }, [])
 
   useEffect(() => {
     if (!openId) return
@@ -125,10 +134,11 @@ export default function SpyPage() {
   }
 
   // Hand the stored teardown to the ad maker (same handoff as the teardown page).
-  function remake(ad: WatchedAd) {
+  function remake(ad: WatchedAd) { remakeFrom(ad.teardown) }
+  function remakeFrom(td: Teardown | SpyTeardown | null) {
     try {
-      if (ad.teardown?.videoPrompt) sessionStorage.setItem('chatPrefillTopic', String(ad.teardown.videoPrompt).slice(0, 1500))
-      sessionStorage.setItem('analyzerBreakdown', JSON.stringify(ad.teardown))
+      if (td?.videoPrompt) sessionStorage.setItem('chatPrefillTopic', String(td.videoPrompt).slice(0, 1500))
+      sessionStorage.setItem('analyzerBreakdown', JSON.stringify(td))
     } catch { /* storage full: ignore */ }
     router.push('/generate/ugc')
   }
@@ -147,7 +157,7 @@ export default function SpyPage() {
       <div className="spy-head">
         <div>
           <h1>Spy</h1>
-          <p>Competitor ads, ranked by how long they keep running.</p>
+          <p>{tab === 'trending' ? 'What is taking off in your niche right now, and why.' : 'Competitor ads, ranked by how long they keep running.'}</p>
         </div>
         <Link href="/generate/teardown" className="spy-btn">Add an ad</Link>
       </div>
@@ -159,11 +169,12 @@ export default function SpyPage() {
         <button role="tab" aria-selected={tab === 'all'} className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>
           Watchlist <span>{ads.length}</span>
         </button>
-        <button role="tab" aria-disabled className="off" title="Trending ads by growth per hour are coming soon">
-          Trending <span>Soon</span>
+        <button role="tab" aria-selected={tab === 'trending'} className={tab === 'trending' ? 'on' : ''} onClick={() => setTab('trending')}>
+          Trending
         </button>
       </div>
 
+      {tab === 'trending' ? <Trending token={token} onRemake={remakeFrom} /> : <>
       {stale.length > 0 && (
         <div className="spy-note">
           <b>{plural(stale.length, 'ad')} not checked this week.</b> Open each one and say if it is still running.
@@ -222,7 +233,9 @@ export default function SpyPage() {
         </>
       )}
 
-      {open && (
+      </>}
+
+      {open && tab !== 'trending' && (
         <div className="spy-scrim" onClick={() => setOpenId(null)}>
           <aside className="spy-drawer" role="dialog" aria-modal aria-label={`${open.competitor} ad`} onClick={e => e.stopPropagation()}>
             <div className="spy-d-head">
