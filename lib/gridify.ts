@@ -79,6 +79,14 @@ export async function gridify(sourceBuf: Buffer, params: GridParams): Promise<Bu
   return sharp(sourceBuf).composite(overlays).png().toBuffer()
 }
 
+// A light copy for Claude to look at. Claude refuses images over 10 MB (a 2K
+// PNG grid passes that) and gains nothing past about 1568 px, so it gets a
+// JPEG. The video engines still receive the full-quality picture.
+export async function claudeImage(buf: Buffer): Promise<{ base64: string; mimeType: 'image/jpeg' }> {
+  const jpeg = await sharp(buf).resize(1568, 1568, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer()
+  return { base64: jpeg.toString('base64'), mimeType: 'image/jpeg' }
+}
+
 // Detect the Seedance sensitivity flag from an error string. Seedance returns
 // E005 codes and phrases like "flagged as sensitive" / "sensitive content".
 export function isSensitivityFlag(err: unknown): boolean {
@@ -220,8 +228,8 @@ export async function gridifyWithValidation(
   for (let i = 0; i < GRID_RETRIES.length; i++) {
     const params = GRID_RETRIES[i]
     const buf = await gridify(sourceBuf, params)
-    const b64 = buf.toString('base64')
-    const validation = await validateGrid(b64, 'image/png')
+    const small = await claudeImage(buf)
+    const validation = await validateGrid(small.base64, small.mimeType)
     last = { buf, params, attempt: i + 1, validation }
     if (validation.ok) return last
   }

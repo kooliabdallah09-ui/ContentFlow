@@ -244,6 +244,12 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       Array.from({ length: safeQuantity }, () => generateNanoBananaImage(imagePrompt, imageOpts))
     )
     const generated = settled.flatMap(r => r.status === 'fulfilled' ? [r.value] : [])
+    for (const r of settled) {
+      if (r.status === 'rejected') console.error('[generate/image] render failed:', r.reason instanceof Error ? r.reason.message : r.reason)
+    }
+    if (generated.length === 0) {
+      return NextResponse.json({ error: "We couldn't make this photo right now. You weren't charged. Please try again in a few minutes." }, { status: 502 })
+    }
 
     const urls: string[] = []
     for (let i = 0; i < generated.length; i++) {

@@ -9,7 +9,7 @@ import { submitOmniFlashJob } from '@/lib/vertex-video'
 import { canAccessOmniFlashVideo, canAccessMagi } from '@/lib/pov-access'
 import { refineProductInFrame, renderCutawayFrame } from '@/lib/nanobanana'
 import { planCutaways, cutawayFramePrompt, cutawayMotionPrompt, inferProductCategory, type CutawaySlot } from '@/lib/multi-shot'
-import { gridifyWithValidation, GRID_RETRIES, gridify, isSensitivityFlag, attachProductReference } from '@/lib/gridify'
+import { gridifyWithValidation, GRID_RETRIES, gridify, isSensitivityFlag, attachProductReference, claudeImage } from '@/lib/gridify'
 import { buildSeedanceUGCPrompt } from '@/lib/ugc-seedance-prompt'
 import { settleStartingFrames } from '@/lib/unpaid-renders'
 import {
@@ -309,9 +309,10 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       console.warn('[ugc/animate] brand context load failed:', err instanceof Error ? err.message : err)
     }
 
+    const gridForClaude = await claudeImage(initialGrid.buf) // uncomposited grid, small enough for Claude
     const seedancePrompt = await buildSeedanceUGCPrompt({
-      characterGridBase64: initialGrid.buf.toString('base64'),      // uncomposited grid for Claude vision
-      characterGridMimeType: 'image/png',
+      characterGridBase64: gridForClaude.base64,
+      characterGridMimeType: gridForClaude.mimeType,
       productBase64: typeof productImageBase64 === 'string' ? productImageBase64 : undefined,
       productMimeType: typeof productImageMimeType === 'string' ? productImageMimeType : undefined,
       productName: safeProductName,
