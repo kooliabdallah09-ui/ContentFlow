@@ -18,9 +18,10 @@ import { canAccessPovStudio } from '@/lib/pov-access'
 // + Generate, followed by a grid of 4 result placeholders that fill in
 // as images render. Hits the existing /api/content/generate/image route.
 
-// Raw mode only: the prompt goes to Nano Banana verbatim — no style
-// wrapping, no AI preprocessing. Full manual control.
+// Smart: Haiku reads the request and writes the full photo prompt.
+// Direct: the words go to Nano Banana exactly as typed.
 const STYLES = [
+  { id: 'realistic', label: 'Smart prompt' },
   { id: 'raw', label: 'Direct prompt' },
 ]
 
@@ -47,7 +48,7 @@ function perImageCr(model: 'pro' | 'nb2', resolution: '2K' | '4K'): number {
 
 export default function ImageGeneratorPage() {
   const [prompt, setPrompt] = useState('')
-  const [style, setStyle] = useState('raw')
+  const [style, setStyle] = useState('realistic')
   const [imgModel, setImgModel] = useState<'pro' | 'nb2'>('pro')
   const [imgResolution, setImgResolution] = useState<'2K' | '4K'>('2K')
   const [ratio, setRatio] = useState(RATIOS[1].id) // default 3:4
@@ -202,6 +203,7 @@ export default function ImageGeneratorPage() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           prompt: prompt.trim(),
+          understand: true, // the server skips this for "Direct prompt"
           style,
           model: imgModel,
           resolution: imgResolution,

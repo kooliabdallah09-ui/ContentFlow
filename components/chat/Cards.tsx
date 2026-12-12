@@ -16,6 +16,7 @@ import type { Workspace } from '@/lib/sicnorp-workspace'
 import { ugcPackageCost, SEEDANCE_CR_PER_SECOND } from '@/lib/ugc-pricing'
 import { getSupabase } from '@/lib/auth'
 import { canAccessMagi } from '@/lib/pov-access'
+import { ELEVENLABS_VOICES } from '@/lib/elevenlabs'
 import { NB_PRO_IMAGE_CR, SCENE_CREATE_CR, CREATOR_CREATE_CR, CREATOR_CREATE_NB2_CR } from '@/lib/image-pricing'
 import { BRAND_FIELDS, CREATOR_TRAITS, type BrandField } from '@/lib/sicnorp'
 import { AdTeardown } from '@/components/AdTeardown'
@@ -212,7 +213,9 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
     if (!lis.length) return card.beats
     return card.beats.map((b, i) => ({ ...b, line: (lis[i]?.querySelector('[data-line]') as HTMLElement | null)?.innerText.trim() || b.line }))
   }
-  const script = (beats = card.beats) => beats.map(b => b.line.replace(/^["“]|["”]$/g, '')).join(' ')
+  // Tagged like every other script, so the video keeps each line in its moment.
+  const script = (beats = card.beats) => beats.filter(b => b.line.trim())
+    .map(b => `[${b.time}]\n(${b.action})\n"${b.line.trim().replace(/^["“]|["”]$/g, '')}"`).join('\n\n')
   const direction = (beats = card.beats) => [
     `Creator: ${card.creator}.`, card.scene ? `Scene: ${card.scene}.` : '', card.angle ? `Angle: ${card.angle}.` : '',
     ...beats.map(b => `${b.time}: ${b.action}`),
@@ -287,6 +290,7 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
         aspect: 'portrait',
         resolution: AD_RES,
         engine,
+        voiceId: engine === 'magi-2' ? card.voiceId : undefined,
         onScreen: card.onScreen,
       })
       ctx.refreshCredits()
@@ -412,6 +416,19 @@ function AdPlan({ card, ctx }: { card: Extract<Card, { type: 'ad-plan' }>; ctx: 
                 ))}
               </dd>
             </> : null}
+            {engine === 'magi-2' ? <>
+              <dt className="sx-st" style={{ '--i': 3 } as React.CSSProperties}>Voice</dt>
+              <dd className="sx-st sx-eng" style={{ '--i': 3 } as React.CSSProperties}>
+                <button type="button" className={card.voiceId ? '' : 'on'} aria-pressed={!card.voiceId} disabled={running} onClick={() => ctx.update({ voiceId: undefined })}>MAGI&apos;s own</button>
+                {ELEVENLABS_VOICES.map(v => (
+                  <button key={v.id} type="button" className={card.voiceId === v.id ? 'on' : ''} aria-pressed={card.voiceId === v.id} title={`ElevenLabs. ${v.description}`} disabled={running}
+                    onClick={() => ctx.update({ voiceId: v.id })}>
+                    {v.name} <small>{v.accent}</small>
+                  </button>
+                ))}
+                {card.voiceId ? <small style={{ flexBasis: '100%', color: 'var(--ink-mute)' }}>ElevenLabs voice. The face and product can change a little more than with MAGI&apos;s own.</small> : null}
+              </dd>
+            </> : null}
           </dl>
           <ul className="sx-beats" ref={beatsRef}>
             {card.beats.map((b, i) => (
@@ -513,11 +530,15 @@ function Photos({ card, ctx }: { card: Extract<Card, { type: 'photos' }>; ctx: C
   const stage = card.stage ?? 'idle'
   const [prompt, setPrompt] = useState(card.prompt)
   const cost = card.count * PHOTO_CR
+  const saved = card.productId ? ctx.ws?.products.find(p => p.id === card.productId && p.photo) : undefined
   async function make() {
-    ctx.update({ prompt, stage: 'frames', error: undefined })
+    ctx.update({ prompt, typed: card.typed || prompt.trim() !== card.prompt.trim() || undefined, stage: 'frames', error: undefined })
     try {
       const data = await api<{ images?: string[]; creditDeducted?: number }>(ctx, '/api/content/generate/image', {
         prompt, ratio: card.ratio, quantity: card.count, style: 'realistic',
+        // Sicnorp already wrote the prompt; only words typed over it need reading.
+        understand: prompt.trim() !== card.prompt.trim() || card.typed || undefined,
+        studioProductId: !ctx.productImage && saved ? saved.id : undefined,
         userRefImages: ctx.productImage ? [{ base64: ctx.productImage.base64, mimeType: ctx.productImage.mimeType }] : undefined,
       })
       ctx.refreshCredits()
@@ -548,7 +569,7 @@ function Photos({ card, ctx }: { card: Extract<Card, { type: 'photos' }>; ctx: C
           </div>
         ) : null}
         {card.error ? <p className="sx-err" style={{ margin: '10px 0 0' }}>{card.error}</p> : null}
-        {ctx.productImage && (stage === 'idle' || stage === 'error') ? <p className="sx-note" style={{ margin: '10px 0 0' }}>Uses your product photo as the reference.</p> : null}
+        {(ctx.productImage || saved) && (stage === 'idle' || stage === 'error') ? <p className="sx-note" style={{ margin: '10px 0 0' }}>Uses {ctx.productImage ? 'your product photo' : `the photo of ${saved?.name}`} as the reference.</p> : null}
       </div>
       {stage === 'idle' || stage === 'error' ? (
         <div className="sx-cf">

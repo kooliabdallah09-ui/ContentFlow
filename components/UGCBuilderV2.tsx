@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Send, Loader2, Package, User2, Sparkles, X, Upload, ZoomIn, Images, Clapperboard, MapPin } from 'lucide-react'
 import { getSupabase } from '@/lib/auth'
 import { canAccessMagi } from '@/lib/pov-access'
+import { ELEVENLABS_VOICES } from '@/lib/elevenlabs'
 import { showError, showSuccess } from '@/lib/notifications'
 import { ugcPackageCost, heroFrameCount, isDraft } from '@/lib/ugc-pricing'
 import { UGC_FORMAT_GROUPS, getUgcFormat, isMotionBrollFormat, type CampaignFormat } from '@/lib/campaign-formats'
@@ -55,6 +56,8 @@ export interface BuilderState {
   duration: 5 | 10 | 15 | 20 | 30
   resolution: '480p' | '720p' | '1080p' | '4k'
   engine: 'seedance-2' | 'seedance-2-5' | 'seedance-mini' | 'magi-2'
+  /** ElevenLabs voice for the actor, MAGI-2 only. Empty = MAGI's own voice. */
+  voiceId?: string
   direction: string
   language: string
   musicMood?: string
@@ -751,6 +754,7 @@ export function UGCBuilderV2({ onGenerate, isLoading, creditBalance }: UGCBuilde
               extraProductImages: state.referenceImages.map(r => ({ base64: r.base64, mimeType: r.mimeType })),
               resolution: state.resolution,
               engine: state.engine,
+              voiceId: state.engine === 'magi-2' ? state.voiceId : undefined,
               videoDirection: enrichedDirection || undefined,
             }),
           })
@@ -1119,6 +1123,14 @@ export function UGCBuilderV2({ onGenerate, isLoading, creditBalance }: UGCBuilde
             value={aspectShort(state.aspect)}
             onClick={() => setState(s => ({ ...s, aspect: cycle(['portrait', 'square', 'landscape'], s.aspect) as BuilderState['aspect'] }))}
           />
+          {state.engine === 'magi-2' && state.voiceId && (
+            <Chip
+              active
+              value={`Voice: ${ELEVENLABS_VOICES.find(v => v.id === state.voiceId)?.name}`}
+              title="ElevenLabs voice. Click to go back to MAGI's own."
+              onClick={() => setState(s => ({ ...s, voiceId: undefined }))}
+            />
+          )}
           <Chip
             value={ENGINE_SHORT[state.engine]}
             onClick={() => setState(s => {
@@ -1921,6 +1933,15 @@ function SettingsSheet({ state, onChange, onClose }: { state: BuilderState; onCh
           }}
         />
       </SettingRow>
+      {state.engine === 'magi-2' && (
+        <SettingRow label="Voice">
+          <SelectChips
+            options={[{ v: '', l: "MAGI's own" }, ...ELEVENLABS_VOICES.map(v => ({ v: v.id, l: `${v.name} (${v.accent})` }))]}
+            value={state.voiceId ?? ''}
+            onChange={v => onChange({ voiceId: v || undefined })}
+          />
+        </SettingRow>
+      )}
       <SettingRow label="Language">
         <SelectChips
           options={[

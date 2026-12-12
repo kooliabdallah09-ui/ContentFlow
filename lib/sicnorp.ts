@@ -34,6 +34,8 @@ export type Card =
       duration: 5 | 10 | 15
       /** Video engine; MAGI-2 only shows for accounts allowed to use it. */
       engine?: 'seedance-2' | 'magi-2'
+      /** ElevenLabs voice for the actor, MAGI-2 only. Empty = MAGI's own voice. */
+      voiceId?: string
       /** A saved AI creator (user_influencers) who stars in it, when one fits. */
       creatorId?: string
       /** A saved scene (user_scenes) to shoot in. */
@@ -54,7 +56,7 @@ export type Card =
       creditsUsed?: number
       error?: string
     }
-  | { type: 'photos'; prompt: string; ratio: '1:1' | '4:5' | '9:16' | '16:9'; count: number; stage?: RunStage; urls?: string[]; creditsUsed?: number; error?: string }
+  | { type: 'photos'; prompt: string; /** Saved product whose photo is the reference. */ productId?: string; /** The user rewrote the prompt, so Haiku reads it first. */ typed?: boolean; ratio: '1:1' | '4:5' | '9:16' | '16:9'; count: number; stage?: RunStage; urls?: string[]; creditsUsed?: number; error?: string }
   | { type: 'clip'; prompt: string; duration: 5 | 10; stage?: RunStage; contentId?: string; predictionId?: string; videoUrl?: string; creditsUsed?: number; error?: string }
   | { type: 'voice'; text: string; voiceId: string; stage?: RunStage; audioUrl?: string; creditsUsed?: number; error?: string }
   | { type: 'hooks'; hooks: { label: string; line: string }[] }

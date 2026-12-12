@@ -387,9 +387,12 @@ export async function generateNanoBananaImage(
     // Raw mode: send the prompt verbatim — no style/ratio/reference hint
     // wrapping. Aspect ratio + resolution still go as API params.
     raw?: boolean
+    // The prompt already sets its own light and look: don't add ours on top.
+    ownLook?: boolean
   } = {},
 ): Promise<NanoBananaResult> {
   const styleHint =
+    options.ownLook ? 'A real photograph: true surface texture, no AI gloss.' :
     options.style === 'artistic'     ? 'Lifestyle shot — natural, candid, environment visible, soft daylight, hand-held feel.' :
     options.style === 'professional' ? 'Studio product photograph — clean seamless background, controlled directional lighting, sharp focus on the subject, slight reflection or shadow on the surface.' :
     options.style === 'minimalist'   ? 'Flat-lay overhead composition — neutral surface, subject centered, balanced negative space, soft even lighting, top-down angle.' :
@@ -541,6 +544,17 @@ export async function generateProductHeroShot(
   )
 }
 
+export const WORN = new Set(['apparel', 'footwear', 'jewelry', 'eyewear'])
+
+// How big the product is. Image models shrink a garment to fit one hand unless
+// told that it is worn and cut for an adult.
+export function productSizeRule(category?: string): string {
+  if (category === 'apparel') {
+    return `TRUE SIZE — CRITICAL: this is real clothing cut for an adult, in this person's own size. It is NEVER doll-sized, child-sized or baby-sized. On the body, the shoulder seams reach her or his own shoulders (past them if it is oversized) and the hem falls at the hips. Off the body, it is still as wide as the person's own shoulders and as long as their torso, held up with BOTH hands at the shoulder seams. The print keeps its real size: on a T-shirt it spans most of the chest or the back.`
+  }
+  return `TRUE SIZE — CRITICAL: show the product at its real-life size next to the person's hand, face and body, as this kind of product really is. Never miniature, never oversized.`
+}
+
 // Generate a character + product hero frame for the A-roll talking head (Premium / Hero tiers).
 // Same product-fidelity rules; the prompt describes the character and scene from scratch.
 // When actorPortraitBase64 is provided, it is passed as the first reference image so Nano
@@ -565,6 +579,8 @@ export async function generateCharacterWithProduct(
   extraActorRefs?: Array<{ base64: string; mimeType: string }>,
   // NB Pro output resolution. 1K and 2K bill at the same rate; 4K costs ~1.7x.
   resolution?: '1K' | '2K' | '4K',
+  // From inferProductCategory: decides whether it is worn or held, and its size.
+  productCategory?: string,
 ): Promise<NanoBananaResult> {
   // Adaptive product placement — the reference image can be either a physical product
   // (skincare bottle, perfume) OR a screenshot of a software UI / app. Telling Nano
@@ -611,6 +627,13 @@ export async function generateCharacterWithProduct(
     ? `CHARACTER: match the person shown in Image${identityCount > 1 ? 's' : ''} 1${identityCount > 1 ? `–${identityCount}` : ''} EXACTLY — face, hair, skin, eyes, bone structure, body proportions all come from the reference photo${identityCount > 1 ? 's' : ''}. Do not substitute a lookalike. Do not use any text description of WHO THIS PERSON IS — the reference image${identityCount > 1 ? 's are' : ' is'} the authoritative source for identity. CLOTHING AND STYLING ARE THE EXCEPTION: if USER INSTRUCTIONS below specify an outfit, follow those instead of whatever the reference photo${identityCount > 1 ? 's show' : ' shows'} or the text below describes. The character's personality and mood context: ${characterPrompt}`
     : `CHARACTER: ${characterPrompt}`
 
+  const worn = !!productCategory && WORN.has(productCategory)
+  const physicalUse = productCategory === 'apparel'
+    ? `  The person WEARS the garment, as their own clothes, in their own size. If the reference shows the FRONT (or a design that can be read from the front), they face the camera. If the reference shows the BACK of the garment, the design is on the back: they stand turned away at about three-quarters and look back over their shoulder at the camera, so the face and the whole design are both visible. Never move a back design to the front. Only if the text or instructions clearly ask for the garment to be held up does the person hold it instead, at full adult size.`
+    : worn
+      ? `  The person WEARS the product the way it is meant to be worn, clearly visible in the frame.`
+      : `  The character holds the product in one hand at mid-chest height, mid-lift toward the camera, fingers wrapped naturally around it, label angled slightly toward camera but not perfectly square. If it is too big for one hand, they use both hands or have it beside them, as people really do.`
+
   const prompt = `${actorImageBlock}Using the attached ${productRefLabel} as the exact product subject (preserve every detail — packaging, label text, UI layout, colours, shape, proportions — do not redesign or restyle), generate a hyper-realistic phone-selfie photograph for a UGC ad first frame.
 
 ${characterLine}
@@ -629,14 +652,15 @@ If YES (UI screenshot) — RENDER A PHONE:
   The character holds a modern smartphone in one hand, screen tilted ~10° toward the camera. The phone's screen shows the EXACT UI from the reference image — every menu, button, colour, text label, icon must appear pixel-faithful. The phone is the physical object; the screenshot IS the screen content, not a held printout. Use a current iPhone form factor with thin bezels. The character's body partially blurs at the edges (selfie depth-of-field) but the phone screen stays in sharp focus so the UI is readable. NEVER substitute the UI for a generic product like a bottle, jar, or box.
 
 If NO (it's a real 3D product like a bottle, jar, box, food, device, makeup, etc.):
-  The character holds the product in one hand at mid-chest height, mid-lift toward the camera, fingers wrapped naturally around it, label angled slightly toward camera but not perfectly square.
+${physicalUse}
+  ${productSizeRule(productCategory)}
 
 If the reference is only a LOGO with transparent background:
   Place the character with a laptop or phone visible in scene, with the logo subtly present in the environment (laptop sticker, t-shirt, mug, screen) — do not make the logo into a held physical object.
 
 CRITICAL: if you've classified the reference as a UI screenshot, the output MUST show a phone with that screen. Do NOT under any circumstances render it as a bottle, dropper, or any other 3D product shape.
 
-CAMERA: handheld selfie, slight tilt (2°), iPhone front camera framing — face to mid-chest visible, hand/product/device visible at mid-chest height. Slightly off-centre composition, weight toward one side.
+CAMERA: ${worn ? 'phone propped up or held by a friend about two metres away, slight tilt (2°), framed from mid-thigh to just above the head so the whole product is visible on the body.' : 'handheld selfie, slight tilt (2°), iPhone front camera framing — face to mid-chest visible, hand/product/device visible at mid-chest height.'} Slightly off-centre composition, weight toward one side.
 
 EXPRESSION: caught mid-moment — not a finished pose. Mid-smile starting, eyes alive and focused on the camera, mouth just parting to speak. Specific micro-expression, never a polished portrait smile.
 
@@ -649,7 +673,7 @@ REALISM ANCHORS — these must all be present:
 
 Phone-camera-natural rendering: slight sensor grain in shadow areas, mild highlight clipping on the bright side of the face, no beauty filter, no over-sharpening, no glass-skin look, no commercial polish. The frame should read as a frozen second from a video that hasn't been recorded yet — a real person caught mid-moment on a real phone.
 
-SINGLE SUBJECT — ANATOMY: exactly ONE person in the frame. Every visible hand, arm, shoulder and body part must belong to that same person and connect plausibly to their body at natural scale and angle. No disembodied or floating hands, no second person's arm entering the frame, no duplicated or extra limbs, no hand that doesn't attach to a visible arm. This is a selfie: the far arm is the one holding the camera and stays mostly out of frame, and the near hand holds the product — that is the ONLY other hand that may appear.
+SINGLE SUBJECT — ANATOMY: exactly ONE person in the frame. Every visible hand, arm, shoulder and body part must belong to that same person and connect plausibly to their body at natural scale and angle. No disembodied or floating hands, no second person's arm entering the frame, no duplicated or extra limbs, no hand that doesn't attach to a visible arm. ${worn ? 'This is not a selfie: both of the person\'s own arms may be visible, relaxed and natural.' : 'This is a selfie: the far arm is the one holding the camera and stays mostly out of frame, and the near hand holds the product — that is the ONLY other hand that may appear.'}
 
 Render in ${aspectRatio} aspect ratio.${customInstructions?.trim() ? `\n\nUSER INSTRUCTIONS (HIGHEST PRIORITY — apply to the character's clothing and styling, expression, pose, props and scene; override the defaults AND any conflicting wardrobe described above. They never override the reference photo for face, bone structure, skin tone, eye colour or natural hair colour — identity always comes from the photo):\n${customInstructions.trim()}` : ''}`
 
@@ -795,12 +819,15 @@ export async function refineProductInFrame(
   productMimeType: string,
   productName: string,
   aspectRatio: '9:16' | '1:1' | '16:9' | '3:4' = '9:16',
+  productCategory?: string,
 ): Promise<NanoBananaResult> {
   const prompt = `Two images are attached.
 - Image 1 (SCENE): a first-frame photograph of a person holding or displaying a product. Preserve EVERYTHING in this image — the person's face, skin, hair, hands, wardrobe, background, lighting, mood, camera framing, and depth of field — with pixel-level fidelity. Do NOT redesign the person, background, or scene. Do NOT alter their expression or pose.
 - Image 2 (PRODUCT): a clean reference photo of ${productName}. This is the source of truth for the packaging's exact label text, logo, colours, geometry, proportions, and any typography.
 
 TASK: Replace whatever product-shaped object is currently in the person's hand (or on their body / in front of them) in Image 1 with the EXACT product from Image 2. Match the product's real orientation, real label text (letter-for-letter), real logo mark, real colours, real materials, and real proportions. If the object in Image 1 is misspelled, blurred, or a rough approximation, replace it entirely with the product from Image 2.
+
+${productSizeRule(productCategory)} If the product in Image 1 is too small or too big, correct its size; hands may move just enough to hold it.${productCategory === 'apparel' ? ' If Image 2 shows the BACK of the garment and the person in Image 1 is seen from the front wearing it, do not paste the back design on the chest.' : ''}
 
 Then relight the newly composited product so it sits believably in the SCENE's original lighting — same key direction, same skin tone bounce, matching shadow softness, matching specular highlights on the packaging. The product should feel physically present in the character's grip, not pasted on. Preserve the character's finger positions naturally around the new product shape.
 

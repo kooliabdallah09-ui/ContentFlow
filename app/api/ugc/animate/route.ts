@@ -22,6 +22,8 @@ import {
   type UGCDuration,
 } from '@/lib/tiers'
 import { extractSpokenLines } from '@/lib/ugc-script'
+import { spokenLines } from '@/lib/spoken-lines'
+import { isActorVoice, mp3Seconds, voicePrompt, voiceTooLong } from '@/lib/actor-voice'
 import { cleanOnScreen } from '@/lib/on-screen-text'
 
 export const maxDuration = 300
@@ -101,6 +103,11 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     if (engine === 'seedance-2-5' && resolution === '4k') resolution = '1080p'
     // MAGI-2 only renders 1080p.
     if (engine === 'magi-2') resolution = '1080p'
+    // Optional ElevenLabs voice. Only MAGI-2 can lip-sync to a recording.
+    const voiceId = engine === 'magi-2' && isActorVoice(voiceIdRaw) ? voiceIdRaw : undefined
+    if (voiceId && !process.env.ELEVENLABS_API_KEY) {
+      return NextResponse.json({ error: 'ElevenLabs voices are not set up on this server.' }, { status: 503 })
+    }
 
     if (!selectedFrameUrl || typeof selectedFrameUrl !== 'string' || !selectedFrameUrl.startsWith('http')) {
       return NextResponse.json({ error: 'Missing selectedFrameUrl' }, { status: 400 })
@@ -151,12 +158,36 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     const character = characterFromForm as any
 
     // Extract the script's spoken lines + background context (kept for
-    // metadata + downstream analytics — Seedance builds its own dialogue
-    // from the video-direction prompt below).
+    // metadata + downstream analytics; the prompt builder below takes the
+    // whole script and keeps its spoken lines word for word).
     const spokenScript = extractSpokenLines(script)
     const bgMatch = script.match(/\[BACKGROUND:\s*([^\]]+)\]/i)
     const backgroundContext = bgMatch?.[1]?.trim() ?? 'casual indoor setting'
     void spokenScript; void safeCustomInstructions; void avatarGender; void character; void language
+
+    const productCategoryForPrompt = typeof productImageBase64 === 'string' && productImageBase64.length > 100
+      ? await inferProductCategory({ productName: safeProductName, productDescription: safeProductDescription })
+      : undefined
+
+    // Record the voice first: it is cheap, and if it fails or doesn't fit the
+    // ad we stop here, before paying for pictures and video.
+    let voiceUrl: string | undefined
+    if (voiceId) {
+      const { generateSpeech } = await import('@/lib/tts')
+      let recording: Buffer
+      try {
+        recording = await generateSpeech(spokenLines(script).join('\n\n'), voiceId)
+      } catch (err) {
+        console.error('[ugc/animate] ElevenLabs voice failed:', err)
+        return NextResponse.json({ error: 'The ElevenLabs voice could not be made. Nothing was charged. Try again, or use MAGI\'s own voice.' }, { status: 502 })
+      }
+      const tooLong = voiceTooLong(mp3Seconds(recording), duration)
+      if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 })
+      const voiceFile = `voiceover/${userId}-${Date.now()}-ugc.mp3`
+      const { error: voiceErr } = await supabase.storage.from('ugc-assets').upload(voiceFile, recording, { contentType: 'audio/mpeg', upsert: false })
+      if (voiceErr) throw new Error(`Voice upload failed: ${voiceErr.message}`)
+      voiceUrl = supabase.storage.from('ugc-assets').getPublicUrl(voiceFile).data.publicUrl
+    }
 
     // ── Pass 2: product-pixel refinement ─────────────────────────────────
     // If the user uploaded a product photo, run a second Nano Banana pass
@@ -186,6 +217,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
             productImageMimeType,
             safeProductName,
             aspect.nanoBananaRatio,
+            productCategoryForPrompt,
           )
           // Resize + JPEG for a smaller upload footprint (Seedance doesn't need PNG here).
           const refinedBuf = await sharp(Buffer.from(refined.imageBase64, 'base64'))
@@ -275,9 +307,6 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     }
 
     // Build the Seedance prompt once (grid + product + user direction).
-    const productCategoryForPrompt = typeof productImageBase64 === 'string' && productImageBase64.length > 100
-      ? await inferProductCategory({ productName: safeProductName, productDescription: safeProductDescription })
-      : undefined
 
     // Load onboarding context so the UGC-expert AI writes a script that
     // matches the creator's brand tone, audience, niche, and top-scoring
@@ -310,7 +339,9 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       console.warn('[ugc/animate] brand context load failed:', err instanceof Error ? err.message : err)
     }
 
-    const gridForClaude = await claudeImage(initialGrid.buf) // uncomposited grid, small enough for Claude
+    // MAGI-2 starts on the clean frame, the others read the grid (uncomposited,
+    // small enough for Claude).
+    const gridForClaude = await claudeImage(engine === 'magi-2' ? anchorSourceBuf : initialGrid.buf)
     const seedancePrompt = await buildSeedanceUGCPrompt({
       characterGridBase64: gridForClaude.base64,
       characterGridMimeType: gridForClaude.mimeType,
@@ -318,35 +349,14 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       productMimeType: typeof productImageMimeType === 'string' ? productImageMimeType : undefined,
       productName: safeProductName,
       productCategory: productCategoryForPrompt,
+      script,
+      languageName: language.name,
+      startsOnFrame: engine === 'magi-2',
       videoDirection: safeVideoDirection,
       durationSeconds: duration,
       brandContext,
       extraProductImages: extraProductRefs.length ? extraProductRefs : undefined,
     })
-
-    // ElevenLabs voiceover — generate before Seedance so audioUrl is available
-    // to return in the response and pass to Shotstack stitch.
-    let elevenLabsAudioUrl: string | undefined
-    const voiceId = typeof voiceIdRaw === 'string' ? voiceIdRaw.trim() : undefined
-    if (voiceId) {
-      try {
-        const { extractSpokenLines } = await import('@/lib/ugc-script')
-        const spokenText = extractSpokenLines(typeof script === 'string' ? script : '').trim()
-        if (spokenText.length > 3) {
-          const { generateSpeech } = await import('@/lib/tts')
-          const audioBuf = await generateSpeech(spokenText, voiceId)
-          const audioFilename = `voiceover/${userId}-${Date.now()}-ugc.mp3`
-          const { error: audioUpErr } = await supabase.storage
-            .from('ugc-assets')
-            .upload(audioFilename, audioBuf, { contentType: 'audio/mpeg', upsert: false })
-          if (!audioUpErr) {
-            elevenLabsAudioUrl = supabase.storage.from('ugc-assets').getPublicUrl(audioFilename).data.publicUrl
-          }
-        }
-      } catch (voiceErr) {
-        console.warn('[animate] ElevenLabs audio failed, continuing without:', voiceErr instanceof Error ? voiceErr.message : voiceErr)
-      }
-    }
 
     // Seedance submission with sensitivity retry across the grid ladder.
     // Omni Flash is admin-only and skips the ladder — it goes through Vertex
@@ -358,13 +368,15 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       // failure is surfaced (and refunded below) rather than resubmitted.
       const ratio = aspect.nanoBananaRatio
       primary = await submitMagiJob({
-        prompt: seedancePrompt,
+        prompt: voiceUrl ? voicePrompt(seedancePrompt, !!productRefUrl) : seedancePrompt,
         durationSeconds: Math.min(30, Math.max(4, Number(duration) || 10)),
         aspectRatio: ratio === '9:16' || ratio === '16:9' || ratio === '1:1' || ratio === '3:4' ? ratio : '9:16',
         // The clean frame, not the grid: the grid is a Seedance-only face-scan
         // workaround, and MAGI uses this image as the literal first frame.
-        startImageUrl: animateStartUrl,
-        enableAudio: !elevenLabsAudioUrl,
+        startImageUrl: voiceUrl ? undefined : animateStartUrl,
+        voiceUrl,
+        imageUrls: voiceUrl ? [animateStartUrl, ...(productRefUrl ? [productRefUrl] : [])] : undefined,
+        enableAudio: true,
         safetyId: createHash('sha256').update(String(userId)).digest('hex').slice(0, 32),
       })
     } else if (engine === 'omni-flash') {
@@ -383,7 +395,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         durationSeconds: Math.min(60, Math.max(3, Number(duration) || 10)),
         aspectRatio: aspect.nanoBananaRatio === '3:4' ? '9:16' : aspect.nanoBananaRatio,
         resolution: resolution === '1080p' ? '1080p' : '720p',
-        enableAudio: !elevenLabsAudioUrl,
+        enableAudio: true,
         startImageBase64,
         startImageMimeType,
       })
@@ -396,7 +408,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
             aspectRatio: aspect.nanoBananaRatio,
             startImageUrl: currentGridUrl,
             resolution,
-            enableAudio: !elevenLabsAudioUrl,
+            enableAudio: true,
             engine,
           })
           break
@@ -444,8 +456,9 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         duration,
         estimatedDuration: duration,
       },
-      elevenLabsAudioUrl: elevenLabsAudioUrl ?? undefined,
-      voiceId: voiceId ?? undefined,
+      // The recording the actor lip-syncs to; the video already contains the voice.
+      voiceUrl,
+      voiceId,
       cutaways: cutawayJobs.length ? cutawayJobs : undefined,
       multiShot: cutawayJobs.length > 0,
       grid: {
@@ -497,6 +510,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         language: typeof languageRaw === 'string' ? languageRaw : 'English',
         // Titles and subtitles for the editor to add: the video has none.
         onScreen: cleanOnScreen(body.onScreen, duration) ?? undefined,
+        voiceId,
         productRefined: !!refinedFrameUrl,
         multiShot: cutawayJobs.length > 0,
         cutawayCount: cutawayJobs.filter(c => c.predictionId).length,
@@ -524,7 +538,6 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       ugcType,
       components,
       script,
-      elevenLabsAudioUrl,
       creditDeducted: totalCost,
       newBalance,
     }, { status: 201 })

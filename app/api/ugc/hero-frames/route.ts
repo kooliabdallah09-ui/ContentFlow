@@ -105,6 +105,9 @@ export async function POST(request: NextRequest) {
     // sessions. Otherwise run the Haiku + Sonnet chain from scratch.
     let characterIdea: string
     let imagePrompt: string
+    const productCategory = hasProduct && safeProductType === 'physical'
+      ? await inferProductCategory({ productName: safeProductName, productDescription: safeProductDescription })
+      : undefined
     const usingSavedActor = typeof savedActorId === 'string' && savedActorId.length > 0
     if (usingSavedActor) {
       const { data: saved, error: savedErr } = await supabase
@@ -125,9 +128,6 @@ export async function POST(request: NextRequest) {
         .eq('id', savedActorId)
         .eq('user_id', userId)
     } else {
-      const productCategory = hasProduct
-        ? await inferProductCategory({ productName: safeProductName, productDescription: safeProductDescription })
-        : undefined
       const built = await buildCharacterImagePrompt({
         productName: safeProductName,
         productDescription: safeProductDescription,
@@ -362,6 +362,7 @@ ${directionBlock}
           extraProductRefs.length ? extraProductRefs : undefined,
           identityRefs.length > 1 ? identityRefs.slice(1) : undefined,
           frameQuality,
+          productCategory,
         )
         return { base64: f.imageBase64, mimeType: f.mimeType }
       }

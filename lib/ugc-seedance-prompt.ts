@@ -13,6 +13,7 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { SMART } from '@/lib/ai-models'
+import { fitPrompt, saysTheScript, spokenLines, withScriptLines } from '@/lib/spoken-lines'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -30,6 +31,15 @@ export interface BuildSeedancePromptInput {
   extraProductImages?: Array<{ base64: string; mimeType: string }>
   productName?: string
   productCategory?: string      // e.g. 'apparel', 'skincare' — informs how the product is used
+
+  // The approved script. Its spoken lines are used word for word: the writer
+  // below only stages them, and the result is checked against them.
+  script?: string
+  languageName?: string
+
+  // True for engines that start on the picture itself (MAGI-2). They see only
+  // that picture: no grid, no product photo, no <<<image_n>>> references.
+  startsOnFrame?: boolean
 
   // Freeform note from the user: tone, scenes, lines they want. Passed
   // verbatim to Claude.
@@ -112,7 +122,20 @@ HARD LENGTH LIMIT — read carefully:
 - For 3-10 second clips aim for 400-900 characters. 11-20s aim 800-1600. 21-40s aim 1400-2600. 41-60s aim 2000-3600. Stay well below 3800 even on the longest clips.
 - If you feel yourself running long, cut adjective density in the visuals and shorten the dialogue lines — do NOT drop scenes or shorten the closing beat.`
 
+const SCRIPT_RULES = `
+
+THE SCRIPT IS FINAL. The user message contains an approved script. This overrides every instruction above about writing dialogue, hooks, benefits or a CTA.
+- Copy its spoken lines word for word, in order, into the "Dialogue:" lines. Never add, drop, reword, translate or reorder a word, and never invent a line. A scene with nothing to say gets: Dialogue: none
+- Each scene has exactly one line that starts with "Dialogue:", with the spoken words in double quotes and nothing else in the quotes.
+- Follow the script's timings, location and stage directions. Spread the lines over the scenes so each fits its time.
+- Do not mention any brand, app or service that is not in the script or the product name.`
+
+const FRAME_RULES = `
+
+THIS VIDEO STARTS ON A PICTURE. Image 1 is not a grid: it is the exact first frame, and the only picture the video model will see. Scene 1 opens on it and moves on naturally from that pose, place and outfit. Never write <<<image_1>>> or <<<image_2>>>: write "the person in the first frame", and describe the product in words, at its true size. Show sides of the product that the first frame does not show only if the product photo shows them.`
+
 export async function buildSeedanceUGCPrompt(input: BuildSeedancePromptInput): Promise<string> {
+  const lines = input.script ? spokenLines(input.script) : []
   const parts: Anthropic.ContentBlockParam[] = []
 
   // image_1 — character grid
@@ -150,10 +173,16 @@ export async function buildSeedanceUGCPrompt(input: BuildSeedancePromptInput): P
   }
 
   const directionBlock = input.videoDirection?.trim()
-    ? `\n\nAdditional direction from the user for this specific video (this is a short intent hint — YOU write the actual scenes/dialogue around it, don't quote it verbatim):\n${input.videoDirection.trim()}`
+    ? `\n\nAdditional direction from the user for this specific video (this is a short intent hint — ${lines.length ? 'use it for the visuals; the words come from the script' : "YOU write the actual scenes/dialogue around it, don't quote it verbatim"}):\n${input.videoDirection.trim()}`
     : ''
 
-  const bc = input.brandContext
+  const scriptBlock = lines.length
+    ? `\n\nAPPROVED SCRIPT${input.languageName ? ` (spoken in ${input.languageName})` : ''}:\n${input.script!.trim().slice(0, 6000)}\n\nThe spoken words, in order, and the only ones allowed:\n${lines.map(l => `- "${l}"`).join('\n')}`
+    : ''
+
+  // The script already speaks for the brand. The profile describes the account,
+  // not always the product in this ad, so it must not put words in it.
+  const bc = lines.length ? undefined : input.brandContext
   const brandLines: string[] = []
   if (bc?.companyName) brandLines.push(`- Brand: ${bc.companyName}`)
   if (bc?.productDescription) brandLines.push(`- Product: ${bc.productDescription}${bc.productType ? ` (${bc.productType})` : ''}`)
@@ -189,8 +218,8 @@ export async function buildSeedanceUGCPrompt(input: BuildSeedancePromptInput): P
 
   parts.push({
     type: 'text',
-    text: `Attached: the character grid (image_1)${input.productBase64 ? ' and the product photo (image_2)' : ''}.
-${productBlock}${productCategoryLine}${brandBlock}${directionBlock}
+    text: `Attached: ${input.startsOnFrame ? 'the first frame' : 'the character grid'} (image_1)${input.productBase64 ? ' and the product photo (image_2)' : ''}.
+${productBlock}${productCategoryLine}${brandBlock}${directionBlock}${scriptBlock}
 
 TARGET DURATION: EXACTLY ${clampedDuration} seconds. STRICT — never go over, never leave time unused.
 Beat budget: ${beatBudget}. The last scene's end timestamp must equal ${String(Math.floor(clampedDuration / 60)).padStart(2, '0')}:${String(clampedDuration % 60).padStart(2, '0')}.
@@ -201,12 +230,17 @@ Draft the polished Seedance 2.0 prompt now.`,
   const msg = await anthropic.messages.create({
     ...SMART,
     max_tokens: 3000,
-    system: SYSTEM,
+    system: SYSTEM + (lines.length ? SCRIPT_RULES : '') + (input.startsOnFrame ? FRAME_RULES : ''),
     messages: [{ role: 'user', content: parts }],
   })
 
   const raw = (msg.content[0] as { type: 'text'; text: string }).text.trim()
-  return cleanPrompt(raw)
+  let prompt = input.startsOnFrame ? raw.replace(/<<<image_1>>>/g, 'the person in the first frame').replace(/<<<image_\d>>>/g, 'the product') : raw
+  if (lines.length && !saysTheScript(prompt, lines)) {
+    console.warn('[ugc-seedance-prompt] dialogue differed from the script; put the script back')
+    prompt = withScriptLines(prompt, lines)
+  }
+  return cleanPrompt(prompt)
 }
 
 // Post-processing rules from the spec — strip brand names, age numbers,
@@ -217,11 +251,12 @@ export function cleanPrompt(text: string): string {
 
   // Strip explicit ages: '24-year-old', 'age 24', 'in her 20s' is fine so
   // we only kill the numeric forms.
-  out = out.replace(/\b\d{1,2}[- ]?year[- ]?old\b/gi, 'adult')
-  out = out.replace(/\bage[d]?\s*\d{1,2}\b/gi, '')
-
-  // Remove disallowed words per spec.
-  out = out.replace(/\b(young|girl)\b/gi, '')
+  // Only in descriptions: the spoken lines stay as the user approved them.
+  out = out.split('\n').map(line => /^[ \t*]*Dialogue\b/i.test(line) ? line : line
+    .replace(/\b\d{1,2}[- ]?year[- ]?old\b/gi, 'adult')
+    .replace(/\bage[d]?\s*\d{1,2}\b/gi, '')
+    // Remove disallowed words per spec.
+    .replace(/\b(young|girl)\b/gi, '')).join('\n')
 
   // Collapse any accidental double-spaces from removals.
   out = out.replace(/[ ]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
@@ -235,8 +270,9 @@ export function cleanPrompt(text: string): string {
     // Sonnet blew past the hard cap despite the instruction — log so we
     // can catch this in production and tighten the system prompt further
     // if it starts happening consistently.
-    console.warn(`[ugc-seedance-prompt] Sonnet output ${out.length} chars > budget ${budget}; truncating. Last scene may be lost.`)
-    out = out.slice(0, budget).trim()
+    console.warn(`[ugc-seedance-prompt] Sonnet output ${out.length} chars > budget ${budget}; shortening the descriptions.`)
+    out = fitPrompt(out, budget)
+    if (out.length > budget) out = out.slice(0, budget).trim()
   }
   return `${out}\n\n${NEGATIVE}`
 }

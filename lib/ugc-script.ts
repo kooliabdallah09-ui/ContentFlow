@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { FAST, SMART } from '@/lib/ai-models'
+import { spokenLines } from '@/lib/spoken-lines'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -322,6 +323,8 @@ Study what those examples have in common:
 - The CTA doesn't ask for the sale — it lets the viewer close it in their own head.
 - There's ALWAYS one moment of hesitation, disfluency, or physical action ("sips", "shrugs", "squints", "long pause").
 
+FACTS: say only what the description or the product photo shows. Never invent where a print sits (front or back), fabric, fit, colour, price, stock, sales numbers or reviews. Small stories about the speaker's own day are fine; claims about the product are not.
+
 Before you commit each line, ask: "Could a marketer have written this exact sentence for a landing page?" If yes → rewrite until the answer is no.${customInstructions?.trim() ? `\n\nThe USER INSTRUCTIONS block above overrides default tone/style choices wherever they conflict.` : ''}`
 
   const content: Anthropic.MessageParam['content'] = productImageBase64
@@ -376,12 +379,5 @@ export function replaceHook(script: string, newHook: string): string {
 
 // Extract only the spoken lines (between quotes) — this becomes Kling's audio source.
 export function extractSpokenLines(script: string): string {
-  const spoken: string[] = []
-  for (const line of script.split('\n')) {
-    const t = line.trim()
-    if (!t || t.startsWith('[') || t.startsWith('(')) continue
-    const clean = t.replace(/^[""""]|[""""]$/g, '').trim()
-    if (clean) spoken.push(clean)
-  }
-  return spoken.join(' ')
+  return spokenLines(script).join(' ')
 }

@@ -136,7 +136,8 @@ const TOOLS: Anthropic.Tool[] = [
     input_schema: {
       type: 'object',
       properties: {
-        prompt: { type: 'string' },
+        prompt: { type: 'string', description: 'The finished photo in one clear English paragraph: subject, setting, composition, light. Keep everything the user asked for.' },
+        productId: { type: 'string', description: 'The saved product in the photo, so its real photo is used.' },
         ratio: { type: 'string', enum: ['1:1', '4:5', '9:16', '16:9'] },
         count: { type: 'integer', minimum: 1, maximum: 4 },
       },
@@ -290,7 +291,7 @@ function toCard(name: string, input: any, ws: Workspace): Card | null {
       const ratio = ['1:1', '4:5', '9:16', '16:9'].includes(input.ratio) ? input.ratio : '1:1'
       const count = Math.min(4, Math.max(1, Number(input.count) || 2))
       const prompt = str(input.prompt, 1500)
-      return prompt ? { type: 'photos', prompt, ratio, count } : null
+      return prompt ? { type: 'photos', prompt, productId: ws.products.find(p => p.id === input.productId)?.id, ratio, count } : null
     }
     case 'propose_clip': {
       const prompt = str(input.prompt, 1500)

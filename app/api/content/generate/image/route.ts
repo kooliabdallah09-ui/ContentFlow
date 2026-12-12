@@ -1,5 +1,6 @@
 import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
+import { writePhotoPrompt } from '@/lib/photo-prompt'
 import { CREDIT_COSTS } from '@/lib/credits'
 import { NB_PRO_IMAGE_CR, NB_PRO_IMAGE_4K_CR } from '@/lib/image-pricing'
 import sharp from 'sharp'
@@ -109,6 +110,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       referenceImageBase64,
       referenceImageMimeType,
       userRefImages, // new: array of { base64, mimeType } for multi-ref upload
+      understand, // true when a person typed the prompt: Haiku turns it into the real one
     } = await request.json()
 
     if (!prompt || typeof prompt !== 'string' || prompt.trim().length === 0) {
@@ -175,6 +177,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     let identityCount = 0
     let featureHint = ''
     let promptPrefix = ''
+    let productName: string | undefined
     const fetchRef = async (url: string) => {
       try {
         const r = await fetch(url)
@@ -211,6 +214,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         .select('name, photo_urls')
         .eq('id', studioProductId).eq('user_id', userId).maybeSingle()
       if (prod) {
+        productName = prod.name ?? undefined
         const urls: string[] = Array.isArray(prod.photo_urls) ? prod.photo_urls.slice(0, 2) : []
         for (const u of urls) {
           const ref = await fetchRef(u)
@@ -228,13 +232,23 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
     // Generate all images in parallel — NB Pro can take 130-250s per call so
     // sequential batches blow the 300s Vercel limit for count > 1.
     const generationId = `nb-${Date.now()}`
-    const imagePrompt = promptPrefix ? `${promptPrefix}${prompt}` : prompt
+    const written = understand === true && !rawMode
+      ? await writePhotoPrompt(prompt, {
+          ratio: safeRatio,
+          // Only product photos: a saved person's pictures come first in featureRefs.
+          refs: featureRefs.length ? featureRefs.slice(identityCount) : uploadedRefs,
+          productName,
+          hasPerson: identityCount > 0,
+        })
+      : prompt
+    const imagePrompt = promptPrefix ? `${promptPrefix}${written}` : written
     const imageOpts = {
       style: safeStyle,
       ratio: safeRatio,
       model,
       resolution: model === 'pro' ? resolution : undefined,
       raw: rawMode,
+      ownLook: written !== prompt,
       referenceImages: featureRefs.length ? featureRefs : uploadedRefs.length ? uploadedRefs : undefined,
       referenceHint: featureHint || undefined,
       referenceImageBase64: (featureRefs.length || uploadedRefs.length > 1) ? undefined : safeRefBase64,
@@ -279,6 +293,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       storage_url: urls[0],
       metadata: {
         prompt,
+        promptSent: written === prompt ? undefined : written,
         style: rawMode ? 'raw' : safeStyle,
         ratio: safeRatio,
         size,
