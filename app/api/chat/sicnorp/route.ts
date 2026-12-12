@@ -5,6 +5,9 @@ import { SMART, FAST } from '@/lib/ai-models'
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit'
 import { CHAT_TOOLS, BRAND_FIELDS, type BrandField, type Card, type Question, type Beat, type ChatUsage, CREATOR_TRAITS, CHAT_FREE_PER_DAY, CHAT_MSG_CR } from '@/lib/sicnorp'
 import { chargeCredits, type Charge } from '@/lib/deduct-credits'
+import { isAdminEmail } from '@/lib/pov-access'
+import { cleanCountry, cleanKeywords } from '@/lib/spy/input'
+import { ALL_PLATFORMS, COUNTRIES } from '@/lib/spy/view'
 import { loadWorkspace, formatWorkspace, type Workspace } from '@/lib/sicnorp-workspace'
 
 // Sicnorp's brain. Takes the chat so far and answers with a few sentences of
@@ -27,6 +30,7 @@ HOW YOU TALK
 - Usually 2 to 4 sentences. Real reasoning: WHY this angle, hook, creator or format fits THIS product and THIS audience, and what you'd test next.
 - Wrap the one or two most important phrases in **double asterisks**.
 - Never invent numbers, studies, stats, view counts or "X% more". Speak from craft, not fake data.
+- Never put a product claim in an ad line unless the account or the user said it: limited stock, small batch, discount, fabric weight, delivery time, a real person's size or result. If an angle needs such a fact, ask for it in your text and write the lines so they're true without it.
 - Never quote credit prices; cards show the real cost. Don't repeat what a card shows.
 - Reply in the user's language.
 
@@ -200,6 +204,29 @@ const TOOLS: Anthropic.Tool[] = [
   { name: 'open_teardown', description: 'Show the box where the user drops a competitor video to break it down and remake it.', input_schema: { type: 'object', properties: {} } },
 ]
 
+// Live Spy scans, only for accounts the Spy is open to (lib/spy/auth.ts).
+const SPY_TOOL: Anthropic.Tool = {
+  name: 'propose_spy_scan',
+  description: 'Look at what is really working right now in a niche: trending TikToks, Instagram Reels and Meta ads brands keep paying for, with the patterns behind them. Shows a card; the user presses its button to run it (about a minute).',
+  input_schema: {
+    type: 'object',
+    properties: {
+      keywords: { type: 'array', minItems: 1, maxItems: 2, items: { type: 'string' }, description: 'The BROAD product category as shoppers say it, 1-3 words each: "t shirts", "oversized tee", "skincare serum". Never the product\'s name, print, colour, theme or brand: narrow words find nothing useful.' },
+      platforms: { type: 'array', items: { type: 'string', enum: [...ALL_PLATFORMS] }, description: 'Leave out for all three. instagram = Reels, meta = Facebook/Instagram ads.' },
+      country: { type: 'string', enum: COUNTRIES, description: 'where their buyers are, if you can tell; FR otherwise' },
+      productId: { type: 'string', description: 'the saved product the advice should be for' },
+      why: { type: 'string', description: 'one short sentence: what you want to learn from this scan' },
+    },
+    required: ['keywords'],
+  },
+}
+const SPY_ON = `
+THE SPY (open on this account)
+- propose_spy_scan finds real TikToks, Reels and Meta ads that are working now. Use it when they ask what's working, what's trending, what competitors do, or for ideas based on real examples; suggest it (in words) when they're stuck for angles. It costs credits, so the user starts it: don't offer it every time, and not again for a niche already scanned in this chat.
+- The niche to scan is the category of what they SELL: the chat's product, else the first saved product (the one used last). The brand profile can be out of date; when it describes another business than the products, trust the products, scan those, and say in a few words which product you picked.
+- show_spy is only their own saved watchlist of competitor ads.
+- Once a scan note is in the history, it is real evidence: use it. Name the pattern or the video, say what to take from it and what to change for THEIR product, and you may quote the numbers in the note (only those). Adapt the idea, never copy a video's words or shots.`
+
 const str = (v: unknown, max = 600) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 // Turn a tool call into a card, keeping only clean, bounded fields.
@@ -291,6 +318,19 @@ function toCard(name: string, input: any, ws: Workspace): Card | null {
     }
     case 'show_ads': return { type: 'ads', note: str(input.note, 200) || undefined }
     case 'show_spy': return { type: 'spy' }
+    case 'propose_spy_scan': {
+      const keywords = cleanKeywords(input.keywords).slice(0, 2)
+      if (!ws.spy || !keywords.length) return null
+      const picked = ALL_PLATFORMS.filter(p => Array.isArray(input.platforms) && input.platforms.includes(p))
+      const country = cleanCountry(input.country)
+      return {
+        type: 'spy-scan', keywords,
+        platforms: picked.length ? picked : [...ALL_PLATFORMS],
+        country: COUNTRIES.includes(country) ? country : 'FR',
+        productId: ws.products.find(p => p.id === input.productId)?.id,
+        why: str(input.why, 240) || undefined,
+      }
+    }
     case 'open_teardown': return { type: 'teardown' }
   }
   return null
@@ -342,6 +382,7 @@ export async function POST(request: NextRequest) {
   // The account Sicnorp is working on (brand, products, creators, scenes, ads).
   let ws: Workspace = { brand: null, products: [], creators: [], scenes: [], ads: [], credits: null, freeCreator: false }
   try { ws = await loadWorkspace(supabase, userId) } catch { /* optional */ }
+  ws.spy = isAdminEmail(userData.user?.email)
 
   // Cost: plain talk goes to Haiku (20x cheaper); anything that writes a plan,
   // a script, a creator or a brand update stays on Sonnet. Caching keeps the
@@ -379,9 +420,9 @@ export async function POST(request: NextRequest) {
       max_tokens: 3500,
       system: [
         { type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } },
-        { type: 'text', text: `${formatWorkspace(ws)}\n\nToday is ${new Date().toISOString().slice(0, 10)}.`, cache_control: { type: 'ephemeral' } },
+        { type: 'text', text: `${formatWorkspace(ws)}\n${ws.spy ? SPY_ON : ''}\n\nToday is ${new Date().toISOString().slice(0, 10)}.`, cache_control: { type: 'ephemeral' } },
       ],
-      tools: TOOLS,
+      tools: ws.spy ? [...TOOLS, SPY_TOOL] : TOOLS,
       messages: [...cachedHistory, { role: 'user', content: context ? `${context}\n\n${message}` : message }],
     })
     logCost(preset.model, msg.usage)
@@ -418,7 +459,7 @@ export async function POST(request: NextRequest) {
 }
 
 // Words that mean "make something" (a plan, a script, a creator, a brand fix).
-const CREATIVE = /\b(ad|ads|video|ugc|script|hook|hooks|variant|test|testing|plan|campaign|creator|influencer|face|scene|brand|profile|remake|angle|angles|caption|captions|photo|photos|clip|voice|strategy|launch|idea|ideas|change|make|create|write|design|swap|instead|shorter|punchier|longer)\b/i
+const CREATIVE = /\b(spy|trend|trends|trending|viral|competitor|competitors|niche|ad|ads|video|ugc|script|hook|hooks|variant|test|testing|plan|campaign|creator|influencer|face|scene|brand|profile|remake|angle|angles|caption|captions|photo|photos|clip|voice|strategy|launch|idea|ideas|change|make|create|write|design|swap|instead|shorter|punchier|longer)\b/i
 
 function needsSmart(message: string, command: string, turns: number): boolean {
   if (command) return true

@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { SpyItem, SpyTeardown } from '@/lib/spy/types'
 
-const m = vi.hoisted(() => ({ tiktok: vi.fn(), instagram: vi.fn(), meta: vi.fn(), patterns: vi.fn(), teardown: vi.fn() }))
-vi.mock('@/lib/spy/plan', () => ({ makePlan: async () => ({ hashtags: ['tshirt'], reelSearches: ['t shirt'], metaTerms: ['t-shirt'] }) }))
+const m = vi.hoisted(() => ({ tiktok: vi.fn(), instagram: vi.fn(), meta: vi.fn(), patterns: vi.fn(), teardown: vi.fn(), cached: vi.fn(), plan: vi.fn(), saveScan: vi.fn() }))
+vi.mock('@/lib/spy/plan', () => ({ makePlan: m.plan }))
 vi.mock('@/lib/spy/relevance', () => ({ keepRelevant: async (items: SpyItem[]) => ({ items, dropped: 0 }) }))
 vi.mock('@/lib/spy/analyze', () => ({ findPatterns: m.patterns, teardown: m.teardown }))
 vi.mock('@/lib/spy/sources', () => ({ fetchTikTok: m.tiktok, fetchInstagram: m.instagram, fetchMeta: m.meta }))
 vi.mock('@/lib/spy/store', () => ({
-  cachedScan: async () => null, cachedTeardowns: async () => new Map(), getTeardown: async () => null,
-  previousSnapshots: async () => new Map(), saveItems: async () => {}, saveScan: async () => null, saveTeardown: async () => {},
+  cachedScan: m.cached, cachedTeardowns: async () => new Map(), getTeardown: async () => null,
+  previousSnapshots: async () => new Map(), saveItems: async () => {}, saveScan: m.saveScan, saveTeardown: async () => {},
 }))
 
 import { chargeCredits, type Charge } from '@/lib/deduct-credits'
@@ -36,16 +36,24 @@ const video = (platform: 'tiktok' | 'instagram', id: string): SpyItem => ({
   metrics: { views: 50_000, likes: 500, comments: 5, shares: 5, saves: 5 }, ad: null, isAd: false, transcriptUrl: null, hashtags: [], source: 'apify',
 })
 
-async function scan(opts: { budget?: number } = {}) {
+const savedScan = (id: string, terms: string[]) => ({
+  id, query: { keywords: terms, platforms: [], country: 'FR' }, createdAt: new Date().toISOString(), cached: true, patterns: null, sources: {},
+  results: [{ item: video('tiktok', id), score: 50, tags: [], signals: { ageHours: 48, viewsPerHour: 1, measured: false, engagement: null, outlier: null, daysRunning: null } }],
+})
+
+async function scan(opts: { budget?: number; force?: boolean } = {}) {
   const { b, db } = bank(100)
   const charge = await chargeCredits(db, 'u', 25) as Charge
   const events: ScanEvent[] = []
-  await runScan(db, 'u', { keywords: ['t shirts'], platforms: ['tiktok', 'instagram', 'meta'], country: 'FR', product: null, force: false }, charge, e => events.push(e), opts.budget)
+  await runScan(db, 'u', { keywords: ['t shirts'], platforms: ['tiktok', 'instagram', 'meta'], country: 'FR', product: null, force: !!opts.force }, charge, e => events.push(e), opts.budget)
   charge.commit()
   return { balance: b.balance, events, done: events.at(-1) }
 }
 
 beforeEach(() => {
+  vi.clearAllMocks()
+  m.cached.mockResolvedValue(null); m.saveScan.mockResolvedValue(null)
+  m.plan.mockImplementation(async () => ({ hashtags: ['tshirt'], reelSearches: ['t shirt'], metaTerms: ['t-shirt'] }))
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(console, 'log').mockImplementation(() => {})
   m.tiktok.mockResolvedValue({ items: [video('tiktok', 'a')], via: 'x' })
@@ -80,6 +88,45 @@ describe('spy credits', () => {
     const r = await scan()
     expect(r.balance).toBe(80)
     expect(r.done).toMatchObject({ refunded: 5 })
+  })
+
+  it('charges 5 when every platform comes from a saved scan, with no data bought', async () => {
+    m.cached.mockImplementation(async (_db: unknown, key: string) => savedScan(key.split('|')[1], ['saved term']))
+    const r = await scan()
+    expect(r.balance).toBe(95)
+    expect(r.done).toMatchObject({ charged: 25, refunded: 0, saved: 20 })
+    for (const f of [m.plan, m.tiktok, m.instagram, m.meta]) expect(f).not.toHaveBeenCalled()
+    expect(r.events[0]).toMatchObject({ type: 'plan', plan: { hashtags: ['saved term'], metaTerms: ['saved term'] } })
+  })
+
+  it('discounts only the platforms that were saved', async () => {
+    m.cached.mockImplementation(async (_db: unknown, key: string) => key.includes('|tiktok|') ? savedScan('s', ['x']) : null)
+    const r = await scan()
+    expect(r.balance).toBe(81)
+    expect(m.tiktok).not.toHaveBeenCalled()
+    expect(m.instagram).toHaveBeenCalled()
+  })
+
+  it('never gives back more than was paid', async () => {
+    m.cached.mockImplementation(async (_db: unknown, key: string) => key.includes('|tiktok|') ? null : savedScan('s', ['x']))
+    m.tiktok.mockRejectedValue(new Error('down')); m.teardown.mockRejectedValue(new Error('down'))
+    const r = await scan()
+    expect(r.balance).toBeLessThanOrEqual(100)
+    expect(r.balance).toBe(100)
+  })
+
+  it('a rescan ignores saved results and costs the full price', async () => {
+    m.cached.mockImplementation(async () => savedScan('s', ['x']))
+    expect((await scan({ force: true })).balance).toBe(75)
+    expect(m.tiktok).toHaveBeenCalled()
+  })
+
+  it('looks up and saves a scan under the typed words, not the terms Claude picked', async () => {
+    await scan()
+    const looked = m.cached.mock.calls.map(c => c[1]).sort()
+    expect(looked).toEqual(['t shirts|instagram|FR', 't shirts|meta|FR', 't shirts|tiktok|FR'])
+    for (const c of m.saveScan.mock.calls) expect(looked).toContain(c[2])
+    expect(m.saveScan).toHaveBeenCalled()
   })
 
   it('stops waiting before the server limit and refunds', async () => {

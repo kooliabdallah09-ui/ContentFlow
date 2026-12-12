@@ -22,6 +22,7 @@ import type { Tool } from '@/lib/tools'
 import { CHAT_TOOLS, SICNORP, newId, type Card, type ChatKind, type ChatMessage, type ChatUsage, CHAT_MSG_CR } from '@/lib/sicnorp'
 import { authToken, createChat, deleteChat, loadChat, saveChat } from '@/lib/conversations-client'
 import { SicnorpMark } from './SicnorpMark'
+import { spySummary } from './SpyCard'
 import { CardView, IC, Svg, type CardCtx, type ProductImage } from './Cards'
 
 export interface ChatStart { q?: string; mode?: string; tool?: string; product?: string }
@@ -46,6 +47,7 @@ function cardSummary(c: Card): string {
     case 'brand': return `[[card Brand profile update: ${Object.entries(c.fields).map(([k, v]) => `${k}=${v}`).join('; ')}. ${c.stage === 'done' ? 'SAVED' : 'Not saved yet.'}]]`
     case 'ads': return '[[card Showed the latest ads]]'
     case 'spy': return '[[card Showed the Spy list of competitor ads]]'
+    case 'spy-scan': return spySummary(c)
     case 'teardown': return '[[card Showed the ad teardown box]]'
     case 'open': return `[[card Offered to open ${c.label}]]`
     case 'error': return `[[card Error: ${c.message}]]`
@@ -253,12 +255,8 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
     content: [m.command ? `/${m.command}` : '', m.text ?? '', ...(m.cards ?? []).map(cardSummary)].filter(Boolean).join('\n'),
   }))
 
-  // Workspace tools and the two "show me" tools answer locally, no AI call.
+  // Workspace tools and the ad teardown box answer locally, no AI call.
   const localAnswer = useCallback((tool: Tool) => {
-    if (tool.id === 'spy') {
-      push({ role: 'sicnorp', text: "Here's your watchlist. **The longer a competitor keeps paying for an ad, the more likely it's working**, so the oldest live ones are the best to learn from.", cards: [{ type: 'spy' }] })
-      return true
-    }
     if (tool.id === 'teardown') {
       push({ role: 'sicnorp', text: "Drop the competitor's video below. I'll break down why it works, then we **remake the idea for your product** instead of copying it shot for shot.", cards: [{ type: 'teardown' }] })
       return true
@@ -323,7 +321,7 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
 
   const pickTool = useCallback(async (tool: Tool) => {
     setText('')
-    if (CHAT_TOOLS[tool.id] && tool.id !== 'spy' && tool.id !== 'teardown') {
+    if (CHAT_TOOLS[tool.id] && tool.id !== 'teardown') {
       setCommand(tool.id)
       requestAnimationFrame(() => boxRef.current?.focus())
       return
@@ -343,7 +341,7 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
     const cmd = start.tool || undefined
     const tool = cmd ? tools.find(t => t.id === cmd) : undefined
     setTimeout(() => {
-      if (start.q?.trim()) void send(start.q, cmd && CHAT_TOOLS[cmd] && cmd !== 'spy' && cmd !== 'teardown' ? cmd : null)
+      if (start.q?.trim()) void send(start.q, cmd && CHAT_TOOLS[cmd] && cmd !== 'teardown' ? cmd : null)
       else if (tool) void pickTool(tool)
       else if (cmd && CHAT_TOOLS[cmd]) setCommand(cmd)
     }, 0)
@@ -449,7 +447,7 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
               {!messages.length && !thinking ? (
                 <div className="sx-starters">
                   {starters(ws, product).map(s => <button key={s} className="sx-opt" onClick={() => send(s)}>{s}</button>)}
-                  <button className="sx-opt" onClick={() => { const t = tools.find(x => x.id === 'spy'); if (t) void pickTool(t) }}>What&apos;s working in my niche?</button>
+                  <button className="sx-opt" onClick={() => send("What's working in my niche right now?", 'spy')}>What&apos;s working in my niche?</button>
                 </div>
               ) : null}
             </div>

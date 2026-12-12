@@ -21,6 +21,7 @@ import { BRAND_FIELDS, CREATOR_TRAITS, type BrandField } from '@/lib/sicnorp'
 import { AdTeardown } from '@/components/AdTeardown'
 import { daysLive } from '@/lib/watchlist'
 import { SicnorpMark } from './SicnorpMark'
+import { SpyScanCard } from './SpyCard'
 
 export interface ProductImage { base64: string; mimeType: string; preview: string }
 
@@ -71,7 +72,7 @@ async function urlToBase64(url: string): Promise<{ base64: string; mimeType: str
   return { base64: dataUrl.slice(dataUrl.indexOf(',') + 1), mimeType: blob.type || 'image/jpeg' }
 }
 
-async function api<T>(ctx: CardCtx, url: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<T> {
+export async function api<T>(ctx: CardCtx, url: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<T> {
   const token = await ctx.token()
   if (!token) throw new Error('Please sign in again.')
   const res = await fetch(url, {
@@ -90,7 +91,7 @@ async function api<T>(ctx: CardCtx, url: string, body?: unknown, method = body ?
   return data as T
 }
 
-function Head({ icon, title, tag, progress }: { icon: string; title: string; tag?: string; progress?: number }) {
+export function Head({ icon, title, tag, progress }: { icon: string; title: string; tag?: string; progress?: number }) {
   return (
     <div className="sx-ch sx-st">
       <span className="sx-ico"><Svg d={icon} /></span>{title}
@@ -100,7 +101,7 @@ function Head({ icon, title, tag, progress }: { icon: string; title: string; tag
   )
 }
 
-function Step({ state, label, meta }: { state: 'todo' | 'run' | 'done'; label: string; meta?: string }) {
+export function Step({ state, label, meta }: { state: 'todo' | 'run' | 'done'; label: string; meta?: string }) {
   return (
     <div className={`sx-step ${state === 'todo' ? '' : state}`}>
       <span className="sx-dot">{state === 'done' ? <Svg d={IC.check} /> : null}</span>{label}<em>{meta}</em>
@@ -1068,6 +1069,7 @@ export function CardView({ card, ctx }: { card: Card; ctx: CardCtx }) {
     case 'brand': inner = <BrandCard card={card} ctx={ctx} />; break
     case 'ads': inner = <AdsCard card={card} ctx={ctx} />; break
     case 'spy': inner = <Spy ctx={ctx} />; break
+    case 'spy-scan': inner = <SpyScanCard card={card} ctx={ctx} />; break
     case 'teardown': inner = (
       <div className="sx-card">
         <Head icon={IC.copy} title="Copy an ad" tag="free" />

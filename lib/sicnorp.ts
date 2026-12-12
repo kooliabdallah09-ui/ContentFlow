@@ -10,6 +10,8 @@
 
 export const SICNORP = 'Sicnorp'
 
+import type { SpyPatterns, SpyPlatform, SpyRanked, SpyTeardown } from './spy/types'
+
 export type ChatKind = 'ad' | 'img' | 'copy' | 'spy' | 'plan' | 'chat'
 
 export interface Choice { label: string; recommended?: boolean }
@@ -79,6 +81,26 @@ export type Card =
     }
   | { type: 'ads'; note?: string }
   | { type: 'spy' }
+  | {
+      /** A live Spy scan: what's working in a niche on TikTok, Reels and Meta ads. */
+      type: 'spy-scan'
+      keywords: string[]; country: string; platforms: SpyPlatform[]
+      productId?: string; why?: string
+      stage?: 'idle' | 'scanning' | 'done' | 'error'; error?: string
+      /** Set when the scan starts; finds it again if the user left meanwhile. */
+      scanId?: string; createdAt?: string
+      searched?: string[]
+      steps?: Partial<Record<SpyPlatform, { state: 'run' | 'done' | 'error'; count?: number }>>
+      /** The best ones only, trimmed: the chat is saved as one row. */
+      results?: SpyRanked[]; total?: number
+      patterns?: SpyPatterns | null
+      tds?: Record<string, SpyTeardown>
+      refunded?: number
+      /** Given back because part of it was already saved from a recent scan. */
+      saved?: number
+      /** Patterns are in: usable, only the breakdown of #1 may still be coming. */
+      read?: boolean
+    }
   | { type: 'teardown' }
   | { type: 'open'; toolId: string; href: string; label: string; sub?: string }
   | { type: 'error'; message: string }
@@ -117,7 +139,7 @@ export const CHAT_TOOLS: Record<string, { label: string; hint: string }> = {
   hooks: { label: 'Hooks', hint: 'opening lines to test' },
   social: { label: 'Captions', hint: 'captions and posts for each network' },
   teardown: { label: 'Copy an ad', hint: 'break down a competitor video and remake it' },
-  spy: { label: 'Spy', hint: 'competitor ads that keep running' },
+  spy: { label: 'Spy', hint: "what's working in a niche: trending TikToks, Reels and ads" },
   campaign: { label: 'Campaign', hint: 'a month of ads, planned' },
   creators: { label: 'New creator', hint: 'design a new AI creator for the ads' },
   scenes: { label: 'New scene', hint: 'a reusable place to shoot the ads' },

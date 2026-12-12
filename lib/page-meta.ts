@@ -78,6 +78,7 @@ const REGISTRY: Array<{ match: (p: string) => boolean; meta: PageMeta }> = [
   { match: p => p.startsWith('/settings/api-keys'),     meta: { title: 'API keys',     variant: 'app' } },
   { match: p => p.startsWith('/settings'),        meta: { title: 'Settings',     variant: 'app' } },
   { match: p => p.startsWith('/ask'),             meta: { title: 'Chat',         variant: 'app' } },
+  { match: p => p === '/chat' || p.startsWith('/chat/'), meta: { title: 'Sicnorp', variant: 'app' } },
   { match: p => p.startsWith('/admin'),           meta: { title: 'Admin',        variant: 'app' } },
 ]
 

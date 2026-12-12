@@ -324,3 +324,36 @@ button.sx-fr:hover { transform: translateY(-2px); box-shadow: 0 0 0 2px var(--in
 }
 
 .sx-hint.paid { color: var(--ink-2); }
+
+/* Spy scan inside the chat */
+.sx-spy-pats { display: flex; flex-direction: column; gap: 12px; border-bottom: 1px solid var(--border); }
+.sx-spy-pat { display: flex; gap: 14px; align-items: flex-start; }
+.sx-spy-pat > div { flex: 1; min-width: 0; }
+.sx-spy-pat b { display: block; font-size: 13.5px; font-weight: 600; }
+.sx-spy-pat span { display: block; font-size: 12.5px; line-height: 1.5; color: var(--ink-3); margin-top: 2px; }
+.sx-spy-pat .sx-btn { flex: none; margin-right: -13px; }
+.sx-spy-grid { display: grid; align-items: start; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.sx-spy-v { display: block; min-width: 0; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.sx-spy-v > div { position: relative; aspect-ratio: 9 / 16; border-radius: 9px; overflow: hidden; background: var(--surface-2); outline: 2px solid transparent; outline-offset: 2px; transition: outline-color .15s; }
+.sx-spy-v.on > div { outline-color: var(--ink); }
+.sx-spy-v img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sx-spy-v i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 20px; color: var(--ink-mute); }
+.sx-spy-v em { position: absolute; left: 6px; top: 6px; font: 500 10.5px var(--font-mono, ui-monospace, monospace); background: rgba(255,255,255,.92); color: #18181B; border-radius: 5px; padding: 2px 5px; }
+.sx-spy-v b { display: block; margin-top: 6px; font-size: 12px; font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-spy-v > span { display: block; font-size: 11px; line-height: 1.4; color: var(--ink-mute); }
+.sx-spy-more { display: block; margin: 12px 0 0; }
+.sx-spy-d { margin-top: 14px; padding: 14px; border-radius: 12px; background: var(--bg); animation: sx-cin .3s var(--sx-ease) both; }
+.sx-spy-dh { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.sx-spy-dh > b { font-weight: 600; }
+.sx-spy-dh > span { color: var(--ink-mute); font-size: 12px; }
+.sx-spy-hook { margin: 10px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--ink); }
+.sx-spy-d h4, .sx-spy-hooks h4 { margin: 14px 0 6px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.sx-spy-hooks h4 { margin-top: 0; }
+.sx-spy-d ul { margin: 0; padding-left: 17px; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+.sx-spy-d > .sx-btn { margin-top: 14px; }
+.sx-spy-hooks { border-top: 1px solid var(--border); }
+.sx-spy-hooks ul { list-style: none; margin: 0; padding: 0; }
+.sx-spy-hooks button { display: flex; gap: 12px; width: 100%; padding: 6px 0; border: 0; background: none; font: inherit; font-size: 13.5px; line-height: 1.5; text-align: left; color: var(--ink-2); cursor: pointer; }
+.sx-spy-hooks button span { margin-left: auto; font-size: 12.5px; color: var(--ink-mute); }
+.sx-spy-hooks button:hover, .sx-spy-hooks button:hover span { color: var(--ink); }
+@media (max-width: 640px) { .sx-spy-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

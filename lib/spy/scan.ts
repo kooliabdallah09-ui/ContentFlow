@@ -7,17 +7,19 @@
 //   nothing found anywhere        everything
 //   a platform failed             that platform's share
 //   the breakdown of #1 failed    SPY_BREAKDOWN_CR
+// Platforms answered from a saved scan (same words, under 6 hours old) are also
+// discounted: see savedDiscount in pricing.ts.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Charge } from '@/lib/deduct-credits'
 import { findPatterns, teardown } from './analyze'
 import { makePlan } from './plan'
-import { platformShare, SPY_BREAKDOWN_CR, SPY_SCAN_CR } from './pricing'
+import { platformShare, savedDiscount, SPY_BREAKDOWN_CR, SPY_SCAN_CR } from './pricing'
 import { keepRelevant } from './relevance'
 import { collapseBrands, mixPlatforms, queryKey, rank } from './score'
 import { fetchInstagram, fetchMeta, fetchTikTok } from './sources'
 import { cachedScan, cachedTeardowns, getTeardown, previousSnapshots, saveItems, saveScan, saveTeardown } from './store'
-import type { SpyPatterns, SpyPlan, SpyPlatform, SpyProduct, SpyRanked, SpySourceStatus, SpyTeardown } from './types'
+import type { SpyPatterns, SpyPlan, SpyPlatform, SpyProduct, SpyRanked, SpyScan, SpySourceStatus, SpyTeardown } from './types'
 
 const MAX_RESULTS = 40
 // Per term, on Apify: TikTok 3 x 15 (~$0.23), Reels 2 x 20 (~$0.07), Meta 2 x 15 (~$0.17).
@@ -34,7 +36,9 @@ export type ScanEvent =
   | { type: 'platformError'; platform: SpyPlatform; error: string }
   | { type: 'patterns'; patterns: SpyPatterns | null }
   | { type: 'breakdown'; key: string; teardown: SpyTeardown | null }
-  | { type: 'done'; charged: number; refunded: number }
+  // refunded: given back because something failed. saved: not charged because
+  // results were reused. The scan cost charged - refunded - saved.
+  | { type: 'done'; charged: number; refunded: number; saved: number }
 
 export interface ScanInput {
   keywords: string[]
@@ -44,17 +48,27 @@ export interface ScanInput {
   force: boolean
 }
 
-async function scanPlatform(
-  db: SupabaseClient, userId: string, platform: SpyPlatform, plan: SpyPlan, niche: string[], country: string, force: boolean,
-): Promise<PlatformResult> {
-  const terms = platform === 'tiktok' ? plan.hashtags : platform === 'instagram' ? plan.reelSearches : plan.metaTerms
-  // The niche is part of the key: the relevance filter depends on it.
-  const key = `${queryKey(terms, [platform], country)}|${[...niche].sort().join(',')}`
-  if (!force) {
-    const hit = await cachedScan(db, key)
-    if (hit?.results.length) return { results: hit.results, source: hit.sources[platform] ?? null, cached: true, createdAt: hit.createdAt }
-  }
+const PLAN_FIELD = { tiktok: 'hashtags', instagram: 'reelSearches', meta: 'metaTerms' } as const
 
+// Saved scans are found by what the user typed, not by the search terms: Claude
+// picks slightly different terms each time, so those would rarely match.
+const scanKey = (niche: string[], platform: SpyPlatform, country: string) => queryKey(niche, [platform], country)
+
+async function savedScans(db: SupabaseClient, input: ScanInput): Promise<Map<SpyPlatform, SpyScan>> {
+  const map = new Map<SpyPlatform, SpyScan>()
+  if (input.force) return map
+  await Promise.all(input.platforms.map(async platform => {
+    const hit = await cachedScan(db, scanKey(input.keywords, platform, input.country))
+    if (hit?.results.length) map.set(platform, hit)
+  }))
+  return map
+}
+
+async function scanPlatform(
+  db: SupabaseClient, userId: string, platform: SpyPlatform, plan: SpyPlan, niche: string[], country: string,
+): Promise<PlatformResult> {
+  const terms = plan[PLAN_FIELD[platform]]
+  const key = scanKey(niche, platform, country)
   const started = Date.now()
   let items, via
   if (platform === 'tiktok') {
@@ -113,24 +127,36 @@ export async function runScan(
 ): Promise<void> {
   const deadline = Date.now() + budgetMs
   let refunded = 0
-  const refund = async (amount: number) => {
+  let saved = 0
+  const refund = async (wanted: number, why: 'failed' | 'saved' = 'failed') => {
+    const amount = Math.min(wanted, SPY_SCAN_CR - refunded - saved)
+    if (amount <= 0) return
     try {
       await charge.refund(amount)
-      refunded += amount
+      if (why === 'saved') saved += amount
+      else refunded += amount
     } catch (e) {
       // Logged loudly so it can be put right by hand; the results still stand.
       console.error(`[credits] SPY REFUND FAILED for ${userId} (${amount} cr):`, e)
     }
   }
 
-  const plan = await within(makePlan(input.keywords, input.country), deadline)
+  const reuse = await within(savedScans(db, input), deadline)
+  // No need to ask Claude for search terms when there is nothing to search.
+  const plan: SpyPlan = reuse.size === input.platforms.length
+    ? { hashtags: [], reelSearches: [], metaTerms: [] }
+    : await within(makePlan(input.keywords, input.country), deadline)
+  for (const [platform, scan] of reuse) plan[PLAN_FIELD[platform]] = scan.query.keywords
   emit({ type: 'plan', plan })
 
   let all: SpyRanked[] = []
   let failed = 0
   await Promise.all(input.platforms.map(async platform => {
     try {
-      const got = await within(scanPlatform(db, userId, platform, plan, input.keywords, input.country, input.force), deadline)
+      const hit = reuse.get(platform)
+      const got: PlatformResult = hit
+        ? { results: hit.results, source: hit.sources[platform] ?? null, cached: true, createdAt: hit.createdAt }
+        : await within(scanPlatform(db, userId, platform, plan, input.keywords, input.country), deadline)
       all = [...all, ...got.results]
       emit({ type: 'platform', platform, ...got })
     } catch (e) {
@@ -143,10 +169,11 @@ export async function runScan(
 
   if (!all.length) {
     await refund(SPY_SCAN_CR)
-    emit({ type: 'done', charged: SPY_SCAN_CR, refunded })
+    emit({ type: 'done', charged: SPY_SCAN_CR, refunded, saved })
     return
   }
   if (failed) await refund(failed * platformShare(input.platforms.length))
+  if (reuse.size) await refund(savedDiscount(reuse.size, input.platforms.length), 'saved')
 
   all = mixPlatforms(all)
   const first = all[0]
@@ -162,5 +189,5 @@ export async function runScan(
       })
       .then(td => emit({ type: 'breakdown', key: first.item.key, teardown: td })),
   ])
-  emit({ type: 'done', charged: SPY_SCAN_CR, refunded })
+  emit({ type: 'done', charged: SPY_SCAN_CR, refunded, saved })
 }

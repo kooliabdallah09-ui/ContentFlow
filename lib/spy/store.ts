@@ -2,7 +2,7 @@
 // scan still works, just without the cache and growth history.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Snapshot } from './score'
+import { rank, type Snapshot } from './score'
 import type { SpyItem, SpyPatterns, SpyQuery, SpyRanked, SpyScan, SpySourceStatus, SpyPlatform, SpyTeardown } from './types'
 
 export const SCAN_CACHE_HOURS = 6
@@ -10,7 +10,7 @@ const MAX_SNAPSHOTS = 20
 
 let missing = false // set once we learn the tables don't exist, to skip pointless calls
 const isMissing = (e: { code?: string; message?: string } | null) =>
-  !!e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache/i.test(e.message ?? ''))
+  !!e && (e.code === '42P01' || e.code === 'PGRST205')
 
 function warn(where: string, e: { code?: string; message?: string } | null) {
   if (!e) return
@@ -111,6 +111,21 @@ export async function saveScan(
   }).select('id, created_at').single()
   if (error) { warn('saveScan', error); return null }
   return data
+}
+
+// One stored video/ad, ranked on its own stored numbers. This is the only
+// source for a paid breakdown: its links get fetched by our server, so they
+// must never come from the browser. Throws when the database can't answer, so
+// the caller can tell "unknown video" from "try again".
+export async function getItem(db: SupabaseClient, key: string): Promise<SpyRanked | null> {
+  const { data, error } = await db.from('spy_items').select('data, snapshots, last_seen_at').eq('key', key).maybeSingle()
+  if (error) throw new Error(`spy_items: ${error.message}`)
+  if (!data) return null
+  const snaps = (data.snapshots as Snapshot[]) ?? []
+  // The newest snapshot is the one `data` holds; growth is against the one before.
+  const r = rank([data.data as SpyItem], Date.parse(data.last_seen_at), new Map([[key, snaps[snaps.length - 2] ?? null]]))[0]
+  // "Rising" means faster than the rest of a scan; alone, every video would be.
+  return { ...r, tags: r.tags.filter(t => t !== 'Rising') }
 }
 
 export async function saveTeardown(db: SupabaseClient, key: string, td: SpyTeardown) {

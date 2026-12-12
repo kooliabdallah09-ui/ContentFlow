@@ -29,6 +29,8 @@ export interface Workspace {
   credits: number | null
   /** First AI creator is free on this account. */
   freeCreator: boolean
+  /** Live Spy scans (admin-only while testing). Set by the routes, which know the email. */
+  spy?: boolean
 }
 
 const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, n) : '')

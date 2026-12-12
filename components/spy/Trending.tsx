@@ -14,49 +14,16 @@ import { X } from 'lucide-react'
 import { showError, showSuccess } from '@/lib/notifications'
 import { useCredits } from '@/lib/useCredits'
 import { SPY_BREAKDOWN_CR, SPY_SCAN_CR } from '@/lib/spy/pricing'
-import type { ScanEvent } from '@/lib/spy/scan'
 import { mixPlatforms } from '@/lib/spy/score'
 import type { SpyPatterns, SpyPlan, SpyPlatform, SpyProduct, SpyRanked, SpyTeardown } from '@/lib/spy/types'
+import { ago, ALL_PLATFORMS, COUNTRIES, fmt, loadLastScan, PLATFORM_LABEL, PLATFORM_NAME, readScan, saveLastScan, scanQuery, statLine, type SavedScan, type StreamEvent } from '@/lib/spy/view'
 
 type Filter = 'all' | SpyPlatform
 type Step = { state: 'idle' | 'loading' | 'done' | 'error'; count?: number; dropped?: number; error?: string }
 
-interface Saved {
-  keywords: string
-  country: string
-  platforms: SpyPlatform[]
-  productId: string | null
-  plan: SpyPlan | null
-  results: SpyRanked[]
-  patterns: SpyPatterns | null
-  tds: Record<string, SpyTeardown>
-  createdAt: string
-  query?: string // what was actually searched (the form may have changed since)
-}
-
 interface Product { id: string; name: string; category: string | null; description: string | null }
 
-const STORE_KEY = 'imalaya:spy:last:v2'
-const COUNTRIES = ['FR', 'US', 'GB', 'DE', 'ES', 'IT', 'BE', 'CA']
 const IDLE: Step = { state: 'idle' }
-
-const fmt = (v: number | null | undefined) =>
-  v == null ? '—' : v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(v >= 1e4 ? 0 : 1)}K` : String(Math.round(v))
-
-const ago = (iso: string) => {
-  const m = Math.round((Date.now() - Date.parse(iso)) / 60000)
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`
-}
-
-function statLine(r: SpyRanked): string {
-  if (r.item.platform === 'meta') {
-    const d = r.signals.daysRunning
-    const v = r.item.ad?.variants
-    const b = r.signals.brandAds
-    return [d != null ? `${d}d running` : null, b && b > 1 ? `${b} ads live` : v && v > 1 ? `${v} versions` : null].filter(Boolean).join(' · ') || 'Meta ad'
-  }
-  return `${fmt(r.item.metrics.views)} views · ${fmt(r.signals.viewsPerHour)}/h`
-}
 
 function stats(r: SpyRanked): Array<[string, string, string?]> {
   if (r.item.platform === 'meta') {
@@ -83,10 +50,6 @@ function Thumb({ r }: { r: SpyRanked }) {
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={r.item.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} />
 }
-
-const PLATFORM_LABEL: Record<SpyPlatform, string> = { tiktok: 'TikTok', instagram: 'Instagram Reel', meta: 'Meta ad' }
-const PLATFORM_NAME: Record<SpyPlatform, string> = { tiktok: 'TikTok', instagram: 'Reels', meta: 'Meta ads' }
-const ALL_PLATFORMS: SpyPlatform[] = ['tiktok', 'instagram', 'meta']
 
 export default function Trending({ token, onRemake }: {
   token: () => Promise<string | null>
@@ -135,16 +98,16 @@ export default function Trending({ token, onRemake }: {
         setAllowed(res.ok)
         if (!res.ok) return
       } catch { setAllowed(false); return }
-      try {
-        const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null') as Saved | null
-        if (saved?.results?.length) {
+      {
+        const saved = loadLastScan()
+        if (saved) {
           setKeywords(saved.keywords); setCountry(saved.country); setPlatforms(saved.platforms)
           setProductId(saved.productId); setPlan(saved.plan); setResults(saved.results)
           setPatterns(saved.patterns); setTds(saved.tds ?? {}); setCreatedAt(saved.createdAt)
           tdProduct.current = saved.productId
           lastQuery.current = saved.query ?? ''
         }
-      } catch { /* corrupted: ignore */ }
+      }
       try {
         const { res, data } = await api('/api/products-studio')
         if (res.ok) setProducts((data.products ?? []).map((p: Product) => ({ id: p.id, name: p.name, category: p.category, description: p.description })))
@@ -157,8 +120,7 @@ export default function Trending({ token, onRemake }: {
     if (!results.length || !createdAt) return
     const done: Record<string, SpyTeardown> = {}
     for (const r of results) { const v = tds[r.item.key]; if (typeof v === 'object') done[r.item.key] = v }
-    const saved: Saved = { keywords, country, platforms, productId, plan, results, patterns, tds: done, createdAt, query: lastQuery.current }
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)) } catch { /* quota: ignore */ }
+    saveLastScan({ keywords, country, platforms, productId, plan, results, patterns, tds: done, createdAt, query: lastQuery.current })
   }, [results, patterns, tds, createdAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const runTeardown = useCallback(async (r: SpyRanked, p: SpyProduct | null) => {
@@ -186,7 +148,7 @@ export default function Trending({ token, onRemake }: {
     const kw = keywords.split(',').map(s => s.trim()).filter(Boolean)
     if (!kw.length) { showError('Type a keyword', 'For example: skincare, serum'); return }
     if (!platforms.length) { showError('Pick a platform', 'TikTok, Reels or Meta ads'); return }
-    const query = JSON.stringify([kw, country, [...platforms].sort(), productId])
+    const query = scanQuery(kw, country, platforms, productId)
     // Pressing Find again on the scan already shown would pay for the same thing.
     const same = !!createdAt && results.length > 0 && Date.now() - Date.parse(createdAt) < 6 * 3_600_000
       && query === lastQuery.current
@@ -222,15 +184,14 @@ export default function Trending({ token, onRemake }: {
     let all: SpyRanked[] = []
     let firstAt: string | null = null
     let left = platforms.length
-    let finished = false
     // Also saved from here, so leaving the page mid-scan doesn't lose a paid scan.
     let pats: SpyPatterns | null = null
     const keep = () => {
       if (!all.length || !firstAt) return
       const done: Record<string, SpyTeardown> = {}
       for (const r of all) if (kept[r.item.key]) done[r.item.key] = kept[r.item.key]
-      const saved: Saved = { keywords, country, platforms, productId, plan: planNow, results: all, patterns: pats, tds: done, createdAt: firstAt, query }
-      try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)) } catch { /* quota: ignore */ }
+      const saved: SavedScan = { keywords, country, platforms, productId, plan: planNow, results: all, patterns: pats, tds: done, createdAt: firstAt, query }
+      saveLastScan(saved)
     }
     let planNow: SpyPlan | null = null
     const landed = () => {
@@ -239,7 +200,7 @@ export default function Trending({ token, onRemake }: {
       setPatternStep({ state: 'loading' })
       setTds(prev => ({ ...prev, [all[0].item.key]: typeof prev[all[0].item.key] === 'object' ? prev[all[0].item.key] : 'loading' }))
     }
-    const on = (e: ScanEvent | { type: 'failed'; error: string }) => {
+    const on = (e: StreamEvent) => {
       if (e.type === 'plan') {
         planNow = e.plan
         setPlan(e.plan); setPlanStep({ state: 'done' })
@@ -265,30 +226,15 @@ export default function Trending({ token, onRemake }: {
         if (e.teardown) { kept[e.key] = e.teardown; keep() }
         setTds(prev => e.teardown ? { ...prev, [e.key]: e.teardown } : typeof prev[e.key] === 'object' ? prev : { ...prev, [e.key]: 'error' })
       } else if (e.type === 'done') {
-        finished = true
         if (e.refunded >= e.charged) showError('Nothing found', 'Your credits were given back. Try a broader word.')
-        else if (e.refunded) showSuccess(`${e.refunded} credits given back`, 'Part of the scan didn\'t work')
+        else if (e.refunded) showSuccess(`${e.refunded + e.saved} credits given back`, 'Part of the scan didn\'t work')
+        else if (e.saved) showSuccess(`This scan cost ${e.charged - e.saved} credits`, 'It reused results from the last 6 hours. Press Rescan for fresh ones.')
       } else {
-        finished = true
         showError('Scan failed', e.error)
       }
     }
 
-    try {
-      const reader = res.body.getReader()
-      const dec = new TextDecoder()
-      let buf = ''
-      for (;;) {
-        const { done, value } = await reader.read()
-        buf += done ? dec.decode() : dec.decode(value, { stream: true })
-        const lines = buf.split('\n')
-        buf = lines.pop() ?? ''
-        for (const line of lines) if (line) on(JSON.parse(line))
-        if (done) break
-      }
-    } catch (e) {
-      console.error('[spy] stream', e)
-    }
+    const finished = await readScan(res.body, on)
     if (!finished) showError('The connection dropped', 'You may be missing part of this scan')
     // Nothing may stay spinning once the scan is over.
     const stop = (st: Step): Step => st.state === 'loading' ? { state: 'error', error: 'stopped' } : st
