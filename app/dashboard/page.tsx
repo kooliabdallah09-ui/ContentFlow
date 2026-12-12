@@ -2,8 +2,8 @@
 
 // Home = One box. A single request box with mode tabs; "+" attaches things,
 // "/" lists every tool. Go opens a chat with Sicnorp (/chat), the in-app
-// marketing expert, who runs the tool as cards in the conversation. The mode
-// tab tells it which tool to start with. Workspace tools picked with "/"
+// marketing expert, who runs the tool as cards in the conversation. The first
+// tab is just talking to him; the other tabs start with that tool. Workspace tools picked with "/"
 // (editor, library, planner...) open their own page.
 // Below the box: what's rendering, recent ads, and Spy ads to remake.
 
@@ -15,6 +15,7 @@ import { DriveConnectBanner } from '@/components/DriveConnectBanner'
 import { CREATE_OPTIONS } from '@/lib/create-options'
 import { openAllTools } from '@/lib/tools'
 import { useVisibleTools, ToolIcon } from '@/components/AllTools'
+import { SicnorpMark } from '@/components/chat/SicnorpMark'
 import { daysLive, verdictFor, VERDICT_LABEL } from '@/lib/watchlist'
 
 interface LibraryItem {
@@ -36,9 +37,10 @@ interface WatchedAd {
   teardown: { hook?: string; videoPrompt?: string } | null
 }
 
-type Mode = 'ad' | 'img' | 'copy' | 'spy' | 'plan'
+type Mode = 'ask' | 'ad' | 'img' | 'copy' | 'spy' | 'plan'
 
 const ICON = {
+  chat: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
   phone: 'M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 17h2',
   image: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 15l5-5 4 4 3-3 6 6',
   copy: 'M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM5 15V5a2 2 0 0 1 2-2h10',
@@ -52,19 +54,24 @@ const ICON = {
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
 }
 
+// The chat tool each tab starts with. 'ask' has none: Sicnorp talks first.
+const MODE_TOOL: Record<Mode, string | null> = { ask: null, ad: 'ugc', img: 'image', copy: 'teardown', spy: 'spy', plan: 'campaign' }
+
 const MODES: { id: Mode; label: string; icon: string; placeholder: string; go: string }[] = [
+  { id: 'ask', label: 'Marketing expert', icon: ICON.chat, placeholder: 'Say hi, ask what to do next, or paste a product link', go: 'Send to Sicnorp' },
   { id: 'ad', label: 'Video ad', icon: ICON.phone, placeholder: 'Paste a product link, or describe the ad you want', go: 'Make it' },
   { id: 'img', label: 'Photos', icon: ICON.image, placeholder: 'Describe the shot: linen set on a beige background, morning light', go: 'Make photos' },
   { id: 'copy', label: 'Copy an ad', icon: ICON.copy, placeholder: 'Say which ad you want to copy. You’ll drop the video in the chat.', go: 'Continue' },
-  { id: 'spy', label: 'Find ideas', icon: ICON.spy, placeholder: 'See the competitor ads that keep running', go: 'Open Spy' },
+  { id: 'spy', label: 'Find ideas', icon: ICON.spy, placeholder: 'Ask what’s working in your niche, e.g. oversized tees', go: 'Find ideas' },
   { id: 'plan', label: 'Plan', icon: ICON.plan, placeholder: 'Plan a month of posts, e.g. 3 a week for my linen set', go: 'Plan it' },
 ]
 
 const COST: Record<Mode, string | undefined> = {
+  ask: 'free',
   ad: CREATE_OPTIONS.find(o => o.href === '/generate/ugc')?.cost,
   img: CREATE_OPTIONS.find(o => o.href === '/generate/image')?.cost,
   copy: 'free',
-  spy: 'free',
+  spy: undefined, // the card in the chat shows the price
   plan: CREATE_OPTIONS.find(o => o.href === '/campaigns')?.cost,
 }
 
@@ -112,11 +119,12 @@ function SummitView() {
 export default function HomePage() {
   const router = useRouter()
   const tools = useVisibleTools()
-  const [mode, setMode] = useState<Mode>('ad')
+  const [mode, setMode] = useState<Mode>('ask')
   const [text, setText] = useState('')
   const [product, setProduct] = useState<string | null>(null)
   const [plusOpen, setPlusOpen] = useState(false)
   const [hi, setHi] = useState(0)
+  const [joy, setJoy] = useState(false)
   const [recent, setRecent] = useState<LibraryItem[]>([])
   const [rendering, setRendering] = useState<LibraryItem[]>([])
   const [spy, setSpy] = useState<WatchedAd[]>([])
@@ -184,7 +192,7 @@ export default function HomePage() {
     }
     const raw = text.trim()
     if (!raw && mode === 'ad' && !product) { focusBox(); return }
-    chat({ q: raw || null, mode })
+    chat({ q: raw || null, tool: MODE_TOOL[mode] })
   }
 
   const suggestions: { label: string; run: () => void }[] = []
@@ -207,6 +215,12 @@ export default function HomePage() {
     { label: 'Brand kit', sub: 'Logo, colours, voice', icon: ICON.brand, run: () => router.push('/settings/brand') },
   ]
 
+  // Click Sicnorp: he hops, and the box is ready to talk to him.
+  function pokeSicnorp() {
+    setMode('ask'); setJoy(true); focusBox()
+    setTimeout(() => setJoy(false), 600)
+  }
+
   const showFeed = rendering.length > 0 || recent.length > 0
   const cost = COST[mode]
 
@@ -222,9 +236,12 @@ export default function HomePage() {
         )}
 
         <h1>What do you want to make?</h1>
-        <p>Paste a product link or describe it. Imalaya picks the right tool.</p>
+        <p>Talk it through with Sicnorp, or go straight to a tool.</p>
 
         <div className="ob-modes-wrap">
+          <button type="button" className="ob-sic" onClick={pokeSicnorp} aria-label="Talk to Sicnorp, your marketing expert" title="Sicnorp, your marketing expert">
+            <SicnorpMark size={42} mood={joy ? 'happy' : mode === 'ask' && text.trim() && !slashOpen ? 'think' : 'idle'} />
+          </button>
           <div className="ob-modes" role="tablist" aria-label="What are you making">
             {MODES.map(m => (
               <button key={m.id} role="tab" aria-selected={mode === m.id} className={mode === m.id ? 'on' : ''}
@@ -270,7 +287,7 @@ export default function HomePage() {
                 </>
               )}
             </div>
-            {product && (mode === 'ad' || mode === 'img' || mode === 'plan') && (
+            {product && (mode === 'ask' || mode === 'ad' || mode === 'img' || mode === 'plan') && (
               <span className="ob-chip" title="Your last product. Remove it to start fresh.">
                 <ToolIcon d="M20.6 9L12 2 3.4 9 12 22z" size={14} /><b>{product}</b>
                 <button type="button" aria-label={`Remove ${product}`} onClick={() => setProduct(null)}>✕</button>
@@ -382,6 +399,8 @@ export default function HomePage() {
         .ob-modes button.on { background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-sm); }
 
         .ob-box { position: relative; width: min(720px, 100%); margin-top: 12px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 16px; box-shadow: var(--shadow-lg); transition: border-color .15s; }
+        /* Sicnorp stands on the end of the bar. */
+        .ob-sic { position: absolute; right: 14px; bottom: calc(100% - 2px); padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; }
         .ob-box:focus-within { border-color: var(--ink-dim); }
         .ob-box textarea { display: block; width: 100%; min-height: 86px; resize: none; border: 0 !important; outline: 0 !important; box-shadow: none !important; background: transparent; font: inherit; font-size: 15.5px; line-height: 1.5; color: var(--ink); padding: 18px 18px 0; }
         .ob-box textarea::placeholder { color: var(--ink-mute); }
@@ -459,7 +478,7 @@ export default function HomePage() {
           .ob-strip { left: 16px; right: 16px; }
           .ob-hero h1 { font-size: 26px; }
           .ob-hero > p { font-size: 14px; }
-          .ob-modes-wrap { width: 100%; }
+          .ob-modes-wrap { width: 100%; margin-top: 48px; }
           .ob-box textarea { font-size: 15px; min-height: 76px; }
           .ob-hide-s, .ob-cost { display: none; }
           .ob-chip { max-width: 160px; }

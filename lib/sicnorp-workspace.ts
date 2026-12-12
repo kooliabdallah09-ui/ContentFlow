@@ -90,6 +90,13 @@ export async function loadWorkspace(supabase: SupabaseClient, userId: string): P
   }
 }
 
+// "failed" alone read like the ad had flopped: Sicnorp blamed its hook. These
+// are render states; we have no results for how an ad performed.
+const AD_STATUS: Record<string, string> = {
+  completed: 'made (no performance data)', ready: 'made (no performance data)', generating: 'still rendering',
+  failed: 'never made: the render hit a technical error, which says nothing about the idea or the hook',
+}
+
 /** The account, written for Sicnorp's system prompt. Ids are for tool calls only. */
 export function formatWorkspace(ws: Workspace): string {
   const out: string[] = ['THE ACCOUNT YOU ARE WORKING ON (live data; never read ids out loud):']
@@ -118,7 +125,7 @@ export function formatWorkspace(ws: Workspace): string {
     : 'Saved scenes: none.')
 
   out.push(ws.ads.length
-    ? `Latest video ads (newest first):\n${ws.ads.map(a => `  - ${a.at.slice(0, 10)} ${a.product}, ${a.status}${a.duration ? `, ${a.duration}s` : ''}${a.script ? `. Script: "${a.script}"` : ''}`).join('\n')}`
+    ? `Latest video ads (newest first):\n${ws.ads.map(a => `  - ${a.at.slice(0, 10)} ${a.product}, ${AD_STATUS[a.status] ?? a.status}${a.duration ? `, ${a.duration}s` : ''}${a.script ? `. Script: "${a.script}"` : ''}`).join('\n')}`
     : 'Video ads made so far: none. This may be their first.')
 
   if (ws.credits !== null) out.push(`Credits left: ${ws.credits}.`)

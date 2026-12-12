@@ -220,18 +220,6 @@ button.sx-fr:hover { transform: translateY(-2px); box-shadow: 0 0 0 2px var(--in
 .sx-mi kbd { margin-left: auto; font: 11.5px var(--font-mono, ui-monospace, monospace); color: var(--ink-mute); }
 .sx-mi .open { margin-left: auto; font-size: 11.5px; color: var(--ink-mute); }
 
-/* Sicnorp */
-.sx-mark { display: block; overflow: visible; }
-.sx-mark .sx-eye { transform-box: fill-box; transform-origin: center; animation: sx-blink 4.2s infinite; }
-@keyframes sx-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
-.sx-mark.sx-think { animation: sx-bob 1s ease-in-out infinite; }
-@keyframes sx-bob { 50% { transform: translateY(-2px); } }
-.sx-mark.sx-work { animation: sx-hop .6s ease-in-out infinite; }
-@keyframes sx-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-4px) rotate(-3deg); } 70% { transform: translateY(0) rotate(2deg); } }
-.sx-mark.sx-happy { animation: sx-joy .5s var(--sx-ease); }
-@keyframes sx-joy { 40% { transform: translateY(-6px) scale(1.05); } }
-.sx-mark.sx-happy .sx-eye { animation: none; transform: scaleY(.35); }
-
 @media (max-width: 760px) {
   .sx { height: auto; min-height: calc(100vh - 140px); }
   .sx-thread { padding: 8px 16px 40px; }

@@ -1,0 +1,26 @@
+/* Sicnorp the mascot: used in the chat and on Home. Moods: see SicnorpMark.tsx. */
+.sx-mark { display: block; overflow: visible; transform-origin: 50% 100%; }
+.sx-mark .sx-eye, .sx-mark .sx-mouth, .sx-mark .sx-handle { transform-box: fill-box; }
+.sx-mark .sx-eye { transform-origin: center; animation: sx-blink 4.6s infinite; }
+.sx-mark .sx-mouth { transform-origin: 50% 0; }
+.sx-mark .sx-handle { transform-origin: 50% 100%; }
+@keyframes sx-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+
+.sx-mark.sx-think { animation: sx-bob 1.3s ease-in-out infinite; }
+@keyframes sx-bob { 50% { transform: translateY(-4%) rotate(3deg); } }
+.sx-mark.sx-think .sx-eye { animation: sx-look 2.4s ease-in-out infinite; }
+@keyframes sx-look { 0%, 100% { transform: none; } 30%, 65% { transform: translate(9%, -38%); } }
+.sx-mark.sx-think .sx-handle { animation: sx-sway 1.3s ease-in-out infinite; }
+@keyframes sx-sway { 25% { transform: rotate(-5deg); } 75% { transform: rotate(5deg); } }
+
+.sx-mark.sx-work { animation: sx-hop .7s ease-in-out infinite; }
+@keyframes sx-hop { 0%, 100% { transform: scale(1.05, .95); } 45% { transform: translateY(-10%) scale(.97, 1.04); } }
+.sx-mark.sx-work .sx-handle { animation: sx-tug .7s ease-in-out infinite; }
+@keyframes sx-tug { 0%, 100% { transform: scaleY(.9); } 45% { transform: scaleY(1.1); } }
+
+.sx-mark.sx-happy { animation: sx-joy .55s ease-in-out; }
+@keyframes sx-joy { 25% { transform: translateY(-10%) rotate(-6deg); } 70% { transform: translateY(-6%) rotate(6deg); } }
+.sx-mark.sx-happy .sx-eye { animation: none; transform: scaleY(.32); }
+.sx-mark.sx-happy .sx-mouth { transform: scale(1.25, 1.4); }
+
+@media (prefers-reduced-motion: reduce) { .sx-mark, .sx-mark * { animation: none !important; } }
