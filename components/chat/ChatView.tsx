@@ -13,6 +13,7 @@
 //   is applied) and listed under Recent in the sidebar.
 
 import { describeOnScreen } from '@/lib/on-screen-text'
+import { ProductMenu, shortName } from '@/components/ProductMenu'
 import './chat.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -145,6 +146,7 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
   const [command, setCommand] = useState<string | null>(null)
   const [hi, setHi] = useState(0)
   const [attachOpen, setAttachOpen] = useState(false)
+  const [pickOpen, setPickOpen] = useState(false)
   const [lined, setLined] = useState(false)
   const [ws, setWs] = useState<Workspace | null>(null)
   const [usage, setUsage] = useState<ChatUsage | null>(null)
@@ -519,7 +521,16 @@ export function ChatView({ chatId, start }: { chatId?: string; start?: ChatStart
                 Product photo<button onClick={() => setProductImage(null)} aria-label="Remove photo">×</button>
               </span>
             ) : null}
-            {product ? <span className="sx-chip"><Svg d="M20.6 9L12 2 3.4 9 12 22z" />{product}<button onClick={() => setProduct(null)} aria-label="Clear product">×</button></span> : null}
+            <span className="sx-pickw">
+              <span className="sx-chip">
+                <button className="sx-pick" aria-haspopup="dialog" aria-expanded={pickOpen} title={product ? `${product}. Click to change.` : undefined} onClick={() => { setAttachOpen(false); setPickOpen(o => !o) }}>
+                  <Svg d="M20.6 9L12 2 3.4 9 12 22z" /><b>{product ? shortName(product) : 'Choose a product'}</b><Svg d="M6 9l6 6 6-6" />
+                </button>
+                {product ? <button onClick={() => setProduct(null)} aria-label="Clear product">×</button> : null}
+              </span>
+              {/* A saved product brings its own photo, so it takes over from an attached one. */}
+              {pickOpen ? <ProductMenu products={ws?.products ?? null} value={product} onPick={name => { setProduct(name); setProductImage(null) }} onClose={() => setPickOpen(false)} /> : null}
+            </span>
             <div className="r">
               <span>/ for a tool</span>
               <button className={`sx-send${ready ? ' ready' : ''}`} onClick={() => send(text, command)} aria-label="Send" disabled={thinking}><Svg d="M12 19V5M5 12l7-7 7 7" /></button>

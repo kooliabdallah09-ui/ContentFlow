@@ -9,6 +9,7 @@
 // card via ctx.update, so it is saved with the chat and survives a reload: a
 // render still going when you come back picks up polling where it left off.
 
+import { shortName } from '@/components/ProductMenu'
 import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { Card } from '@/lib/sicnorp'
@@ -126,9 +127,6 @@ function ProductPicker({ card, ctx, onPick }: { card: WithProducts; ctx: CardCtx
     </div>
   )
 }
-
-/** "DÉPART Tee – Last Ferry | SHOP" → "DÉPART Tee", for rows that list several. */
-const shortName = (n: string) => n.split(/\s+[–—|]\s+/)[0] || n
 
 /** The account's own AI creators, by portrait. */
 function CreatorPicker({ ctx, value, none, onPick }: { ctx: CardCtx; value?: string; none: string; onPick: (c?: WsCreator) => void }) {

@@ -23,6 +23,9 @@ html[data-theme="dark"] .sx { --sx-shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px 
 .sx-chip svg { width: 13px; height: 13px; }
 .sx-chip button { border: 0; background: none; color: var(--ink-mute); padding: 0; margin-left: 2px; cursor: pointer; display: grid; place-items: center; }
 .sx-chip button:hover { color: var(--ink); }
+.sx-pickw { position: relative; min-width: 0; }
+.sx-chip .sx-pick { display: inline-flex; align-items: center; gap: 6px; height: 100%; margin: 0; font: inherit; color: var(--ink-2); }
+.sx-pick b { font-weight: 500; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 .sx-top-r { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-mute); }
 .sx-saved { display: inline-flex; align-items: center; gap: 6px; transition: opacity .3s; }
 .sx-saved::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #15803D; opacity: .8; }

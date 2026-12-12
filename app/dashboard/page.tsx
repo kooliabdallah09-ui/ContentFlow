@@ -15,6 +15,8 @@ import { DriveConnectBanner } from '@/components/DriveConnectBanner'
 import { CREATE_OPTIONS } from '@/lib/create-options'
 import { openAllTools } from '@/lib/tools'
 import { useVisibleTools, ToolIcon } from '@/components/AllTools'
+import { ProductMenu, shortName } from '@/components/ProductMenu'
+import type { WsProduct } from '@/lib/sicnorp-workspace'
 import { SicnorpMark } from '@/components/chat/SicnorpMark'
 import { daysLive, verdictFor, VERDICT_LABEL } from '@/lib/watchlist'
 
@@ -36,6 +38,8 @@ interface WatchedAd {
   died_at: string | null
   teardown: { hook?: string; videoPrompt?: string } | null
 }
+
+const ICON_PRODUCT = 'M20.6 9L12 2 3.4 9 12 22z'
 
 type Mode = 'ask' | 'ad' | 'img' | 'copy' | 'spy' | 'plan'
 
@@ -122,6 +126,8 @@ export default function HomePage() {
   const [mode, setMode] = useState<Mode>('ask')
   const [text, setText] = useState('')
   const [product, setProduct] = useState<string | null>(null)
+  const [products, setProducts] = useState<WsProduct[] | null>(null)
+  const [pickOpen, setPickOpen] = useState(false)
   const [plusOpen, setPlusOpen] = useState(false)
   const [hi, setHi] = useState(0)
   const [joy, setJoy] = useState(false)
@@ -138,6 +144,9 @@ export default function HomePage() {
       const token = data.session?.access_token
       if (!token) { setLoading(false); return }
       const headers = { Authorization: `Bearer ${token}` }
+      // The saved products, for the product button in the box.
+      fetch('/api/chat/sicnorp/workspace', { headers }).then(r => r.json())
+        .then((d: { products?: WsProduct[] }) => setProducts(d.products ?? [])).catch(() => setProducts([]))
       const [libRes, watchRes] = await Promise.allSettled([fetch('/api/library', { headers }), fetch('/api/watchlist', { headers })])
       if (libRes.status === 'fulfilled' && libRes.value.ok) {
         const { items } = await libRes.value.json() as { items?: LibraryItem[] }
@@ -147,7 +156,7 @@ export default function HomePage() {
         const done = all.filter(i => i.status === 'completed' || i.status === 'ready')
         setRecent(done.slice(0, 5))
         const last = all.find(i => i.metadata?.productName)?.metadata?.productName
-        if (last) setProduct(last)
+        if (last) setProduct(p => p ?? last)
       }
       if (watchRes.status === 'fulfilled' && watchRes.value.ok) {
         const { ads } = await watchRes.value.json() as { ads?: WatchedAd[] }
@@ -208,6 +217,7 @@ export default function HomePage() {
 
   const canCreators = tools.some(t => t.id === 'creators')
   const attach = [
+    { label: 'One of your products', sub: 'Pick from what you saved', icon: ICON_PRODUCT, run: () => setPickOpen(true) },
     { label: 'Product link', sub: 'Shopify, TikTok Shop, Amazon', icon: ICON.link, run: () => { setMode('ad'); setText('https://'); focusBox() } },
     { label: 'Product photos', sub: 'Make photos from your shots', icon: ICON.image, run: () => chat({ tool: 'image' }) },
     { label: 'A competitor’s video', sub: 'We break it down and remake it', icon: ICON.video, run: () => chat({ tool: 'teardown' }) },
@@ -287,12 +297,15 @@ export default function HomePage() {
                 </>
               )}
             </div>
-            {product && (mode === 'ask' || mode === 'ad' || mode === 'img' || mode === 'plan') && (
-              <span className="ob-chip" title="Your last product. Remove it to start fresh.">
-                <ToolIcon d="M20.6 9L12 2 3.4 9 12 22z" size={14} /><b>{product}</b>
-                <button type="button" aria-label={`Remove ${product}`} onClick={() => setProduct(null)}>✕</button>
+            <div className="ob-plus-wrap">
+              <span className="ob-chip ob-prod">
+                <button type="button" className="ob-pick" aria-haspopup="dialog" aria-expanded={pickOpen} title={product ? `${product}. Click to change.` : undefined} onClick={() => setPickOpen(o => !o)}>
+                  <ToolIcon d={ICON_PRODUCT} size={14} /><b>{product ? shortName(product) : 'Choose a product'}</b><ToolIcon d="M6 9l6 6 6-6" size={12} />
+                </button>
+                {product && <button type="button" aria-label={`Remove ${product}`} onClick={() => setProduct(null)}>✕</button>}
               </span>
-            )}
+              {pickOpen && <ProductMenu products={products} value={product} onPick={setProduct} onClose={() => setPickOpen(false)} />}
+            </div>
             {mode === 'ad' && <span className="ob-chip ob-hide-s">Format <b>9:16</b></span>}
             <span className="ob-sp" />
             {cost && <span className="ob-cost">{cost === 'free' ? 'Free' : cost.replace(' cr', ' credits')}</span>}
@@ -412,6 +425,9 @@ export default function HomePage() {
         .ob-chip b { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
         .ob-chip button { border: 0; background: none; color: var(--ink-mute); cursor: pointer; font-size: 11px; padding: 0 0 0 2px; }
         .ob-chip button:hover { color: var(--ink); }
+        .ob-prod:hover { border-color: var(--border-strong); }
+        .ob-chip .ob-pick { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0; font: inherit; color: var(--ink-3); }
+        .ob-pick svg { flex: none; }
         .ob-cost { font-size: 12.5px; color: var(--ink-mute); margin-right: 4px; white-space: nowrap; }
         .ob-send { width: 36px; height: 36px; border-radius: 10px; border: 0; background: var(--ink); color: var(--on-ink); display: grid; place-items: center; cursor: pointer; }
         .ob-send:hover { opacity: .88; }
