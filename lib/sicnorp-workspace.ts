@@ -9,6 +9,7 @@
 //
 // Server-only: uses the service-role client, always scoped to one user id.
 
+import { videoUrlOf } from '@/lib/video-url'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { loadBrandContext, type BrandContext } from './brand-context'
 
@@ -76,8 +77,7 @@ export async function loadWorkspace(supabase: SupabaseClient, userId: string): P
     })),
     ads: ((ads as Row[] | null) ?? []).map(a => {
       const m = (a.metadata ?? {}) as Row
-      let videoUrl: string | null = null
-      try { videoUrl = (JSON.parse(String(a.storage_url ?? '{}'))?.video?.videoUrl as string) || null } catch { /* older rows */ }
+      const videoUrl = videoUrlOf(a.storage_url) ?? null
       return {
         id: String(a.id), product: clip(m.productName, 80) || 'Untitled', status: String(a.status ?? ''),
         at: String(a.created_at ?? ''), engine: (m.engine as string) || null,

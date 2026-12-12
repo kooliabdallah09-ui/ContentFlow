@@ -1,3 +1,4 @@
+import { videoUrlOf } from '@/lib/video-url'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
@@ -81,7 +82,7 @@ export async function POST(request: NextRequest) {
         : body
 
     const featuredImage: string | null = content.metadata?.featuredImage || null
-    const videoUrl: string | null = content.metadata?.videoUrl || content.storage_url || null
+    const videoUrl: string | null = content.metadata?.videoUrl || videoUrlOf(content.storage_url) || null
 
     let publishedId: string | null = null
     let accessToken = integration.access_token

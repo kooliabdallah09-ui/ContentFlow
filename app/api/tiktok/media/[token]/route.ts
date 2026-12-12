@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { readToken } from '@/lib/oauth-state'
 import { adminDb } from '@/lib/integrations/tiktok'
+import { videoUrlOf } from '@/lib/video-url'
 
 export const maxDuration = 120
 
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
   if (!item || item.status !== 'completed') return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   let src: URL
-  try { src = new URL(item.storage_url) } catch { return NextResponse.json({ error: 'Not found' }, { status: 404 }) }
+  try { src = new URL(videoUrlOf(item.storage_url) ?? '') } catch { return NextResponse.json({ error: 'Not found' }, { status: 404 }) }
   if (src.protocol !== 'https:' || !ALLOWED_HOSTS.some(re => re.test(src.hostname))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }

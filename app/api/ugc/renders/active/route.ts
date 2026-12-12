@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { videoUrlOf } from '@/lib/video-url'
 
 // Recent renders and their current state, for the global render watcher.
 //
@@ -38,18 +39,6 @@ export async function GET(request: NextRequest) {
     if (error) {
       console.error('[renders/active]', error)
       return NextResponse.json({ error: error.message }, { status: 500 })
-    }
-
-    // storage_url holds the component blob; pull the finished video out of it
-    // so a restored chat bubble can resolve without a second round-trip.
-    const videoUrlOf = (raw: unknown): string | undefined => {
-      if (typeof raw !== 'string') return undefined
-      try {
-        const parsed = JSON.parse(raw)
-        return typeof parsed?.video?.videoUrl === 'string' ? parsed.video.videoUrl : undefined
-      } catch {
-        return raw.startsWith('http') ? raw : undefined
-      }
     }
 
     const renders = (data ?? []).map(r => ({

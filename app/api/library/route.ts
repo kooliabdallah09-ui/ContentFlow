@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { videoUrlOf } from '@/lib/video-url'
 
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization')
@@ -44,7 +45,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: `Failed to fetch library: ${error.message}`, code: error.code }, { status: 500 })
     }
 
-    return NextResponse.json({ items: items ?? [] })
+    // Pages expect storage_url to be the playable link, never the ad record.
+    return NextResponse.json({ items: (items ?? []).map(i => ({ ...i, storage_url: videoUrlOf(i.storage_url) ?? '' })) })
   } catch (err) {
     console.error('[library]', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

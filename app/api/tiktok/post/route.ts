@@ -1,3 +1,4 @@
+import { videoUrlOf } from '@/lib/video-url'
 import { NextRequest, NextResponse } from 'next/server'
 import { signToken, userFromBearer } from '@/lib/oauth-state'
 import { checkRateLimit } from '@/lib/rate-limit'
@@ -44,7 +45,7 @@ export async function POST(req: NextRequest) {
   const { data: item } = await db.from('ugc_content')
     .select('id, status, storage_url, metadata')
     .eq('id', b.contentId).eq('user_id', userId).maybeSingle()
-  if (!item || item.status !== 'completed' || !/^https:\/\//.test(item.storage_url ?? '')) {
+  if (!item || item.status !== 'completed' || !videoUrlOf(item.storage_url)?.startsWith('https://')) {
     return NextResponse.json({ error: 'This video is not ready to post.' }, { status: 400 })
   }
 
