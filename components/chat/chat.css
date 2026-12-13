@@ -373,15 +373,3 @@ button.sx-fr:hover { transform: translateY(-2px); box-shadow: 0 0 0 2px var(--in
 .sx-spy-hooks button span { margin-left: auto; font-size: 12.5px; color: var(--ink-mute); }
 .sx-spy-hooks button:hover, .sx-spy-hooks button:hover span { color: var(--ink); }
 @media (max-width: 640px) { .sx-spy-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-
-/* what Sicnorp noted */
-.sx-mem { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; line-height: 1.5; color: var(--ink-mute); }
-.sx-mem > div:not(.sx-err) { display: flex; gap: 8px; align-items: baseline; }
-.sx-mem a { color: var(--ink-2); font-weight: 500; text-decoration: none; }
-.sx-mem a:hover { text-decoration: underline; }
-.sx-mem span { min-width: 0; overflow-wrap: anywhere; }
-.sx-mem em { font-style: normal; }
-.sx-mem .off span { text-decoration: line-through; }
-.sx-mem button { border: 0; background: none; padding: 0 4px; font: inherit; color: var(--ink-3); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.sx-mem button:hover { color: var(--ink); }
-.sx-mem button:disabled { opacity: .5; cursor: default; }

@@ -17,7 +17,6 @@ interface CommandItem {
 const PAGES: Array<{ label: string; href: string; group: string; sub?: string; adminOnly?: boolean }> = [
   { label: 'Dashboard', href: '/dashboard', group: 'Navigation' },
   { label: 'Library', href: '/library', group: 'Navigation' },
-  { label: 'Memory', href: '/memory', group: 'Navigation' },
   { label: 'Analytics', href: '/analytics', group: 'Navigation' },
   { label: 'Ad Watchlist', href: '/watchlist', group: 'Navigation', sub: 'Track competitor ads over time' },
   { label: 'Chat', href: '/ask', group: 'Navigation' },

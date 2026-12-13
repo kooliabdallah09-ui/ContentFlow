@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
-import { FAST, WRITER } from '@/lib/ai-models'
-import { SCRIPT_CRAFT } from '@/lib/script-craft'
+import { SMART, FAST } from '@/lib/ai-models'
 import { checkRateLimit, formatRetryAfter } from '@/lib/rate-limit'
 import { CHAT_TOOLS, BRAND_FIELDS, type BrandField, type Card, type Question, type Beat, type ChatUsage, CREATOR_TRAITS, CHAT_FREE_PER_DAY, CHAT_MSG_CR, MAX_PRODUCTS } from '@/lib/sicnorp'
 import { chargeCredits, type Charge } from '@/lib/deduct-credits'
 import { canAccessMagi, isAdminEmail } from '@/lib/pov-access'
-import { applyMemoryTools, formatMemory, loadMemory } from '@/lib/memory'
 import { cleanOnScreen, LOOKS, PLACES, SIZES } from '@/lib/on-screen-text'
 import { cleanCountry, cleanKeywords } from '@/lib/spy/input'
 import { ALL_PLATFORMS, COUNTRIES, DEFAULT_PLATFORMS } from '@/lib/spy/view'
@@ -52,10 +50,8 @@ USE THE ACCOUNT, DON'T INTERROGATE
 - Ask choices (ask_choices) at most ONCE per chat, and only when there's a real fork you can't settle from the account. Usually you can: then just propose and say what you picked and why.
 - Variety: look at their latest ads. Don't repeat an angle, hook or opening they already used; say what's different this time.
 
-${SCRIPT_CRAFT}
-
 WHAT YOU CAN DO (tools)
-- propose_video_ad: a UGC ad plan. 2 to 5 beats, as many as the idea needs; the first is the hook (first 2-3 s: something to see plus the opening line). About 2.5 words per second in total. For "what should I test", a new product, or "give me options", call it 2 or 3 times with different angles and variant "A"/"B"/"C", and explain the test in your text (one variable changes between them).
+- propose_video_ad: a UGC ad plan. 4 beats; beat 1 is the hook (first 2-3 s: a visual action plus a scroll-stopping line). Casual spoken lines, about 2.5 words per second in total; last beat = one clear action. For "what should I test", a new product, or "give me options", call it 2 or 3 times with different angles and variant "A"/"B"/"C", and explain the test in your text (one variable changes between them).
 - onScreen (in propose_video_ad): text laid over the video. The editor adds it after the video is made, so never describe text in a beat's action. Pass it when the user asks for text or subtitles on screen, or when you remake a video whose on-screen text they give you. Then keep the original's number of lines, places, sizes, styles and rhythm, with times scaled to this ad's duration, and rewrite the words for THEIR product: same job, not the same words, and only true claims. Subtitles only if the original had them. Otherwise leave onScreen out.
 - propose_creator: design a new AI creator (a recurring face for their ads) when they ask or none of theirs fits the audience.
 - propose_scene: a reusable place to shoot (their kitchen, a gym, a café counter) when they'll want the same setting again.
@@ -64,14 +60,6 @@ WHAT YOU CAN DO (tools)
 - propose_photos, propose_clip, propose_voiceover, give_hooks, give_captions, propose_campaign, show_spy, open_teardown: as named.
 - suggest_replies: 2-3 short things the user might say next (max 6 words each, in their voice: "Make the swap version", "Use Maya instead"). Add it to most replies, especially when no card is shown.
 - Follow-ups ("punchier hook", "shorter", "use another creator"): call the same tool again with the change; keep everything else.
-
-MEMORY
-- You keep notes about this user that carry over to every chat (below, with the account). Use them without announcing it: never propose what they said they dislike, pick up where they left off.
-- Save with remember, in the same reply as your answer, when they tell you something that will still matter in a month: their goal, where they post, how much time they have, a like or dislike about ads, something they finished or will do next, how a post performed (with their own numbers). One note per fact: a message with a goal, a channel and a time budget makes three.
-- Don't save: what the account already shows (products, creators, ads made), a one-off request ("make this one shorter"), your own guesses or ideas, or passwords, payment details and private facts about other people.
-- When a new fact changes an old note, pass that note's id in replaces instead of adding a second one. When they ask you to forget something, or a note is no longer true, use forget.
-- Only note what the user said in this message. Forgetting something never needs a new note.
-- The chat shows what you noted under your message, so never mention saving, notes or memory in your text unless they ask about it.
 
 NOTES IN THE HISTORY
 - Earlier messages contain notes like [[card ...]] describing cards already shown, with their status and ids. They are your memory only: never write [[...]] or [...] yourself. To show a card, call its tool.
@@ -107,8 +95,6 @@ const TOOLS: Anthropic.Tool[] = [
     input_schema: {
       type: 'object',
       properties: {
-        // Not shown. Deciding it before the lines is what keeps them from being generic.
-        idea: { type: 'string', description: 'Write this first: the one specific moment or opinion the ad is built on, and why it only fits this product. 1-2 sentences.' },
         productName: { type: 'string' },
         productDescription: { type: 'string', description: '1-2 sentences on what it is and who it is for' },
         creator: { type: 'string', description: 'e.g. "Woman, 25-35"' },
@@ -143,7 +129,7 @@ const TOOLS: Anthropic.Tool[] = [
           },
         },
       },
-      required: ['idea', 'productName', 'productDescription', 'creator', 'angle', 'scene', 'duration', 'beats'],
+      required: ['productName', 'productDescription', 'creator', 'angle', 'scene', 'duration', 'beats'],
     },
   },
   {
@@ -241,33 +227,6 @@ const TOOLS: Anthropic.Tool[] = [
   },
   { name: 'show_spy', description: "Show the user's watched competitor ads (the ones still running).", input_schema: { type: 'object', properties: {} } },
   { name: 'open_teardown', description: 'Show the box where the user drops a competitor video to break it down and remake it.', input_schema: { type: 'object', properties: {} } },
-]
-
-// Memory (lib/memory.ts). These run right away: they're free and can be undone.
-const MEMORY_TOOLS: Anthropic.Tool[] = [
-  {
-    name: 'remember',
-    description: 'Save short lasting notes about this user for future chats. Put EVERY lasting fact of their message in, one note each: "I want my first sales, I post on TikTok, I have an hour a week" is three notes, all kind biz. Always write your normal answer too, without mentioning that you are saving.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        notes: {
-          type: 'array', minItems: 1, maxItems: 5,
-          items: {
-            type: 'object',
-            properties: {
-              kind: { type: 'string', enum: ['biz', 'taste', 'done', 'worked'], description: 'biz = business, goal, where they post, time they have. taste = what they like or dislike in ads. done = something finished or planned next. worked = how a post really performed.' },
-              text: { type: 'string', description: 'One fact, under 15 words, in the user\'s language, e.g. "Dislikes loud, shouty hooks". Use real dates, never "tomorrow".' },
-              replaces: { type: 'string', description: 'noteId of the note this corrects' },
-            },
-            required: ['kind', 'text'],
-          },
-        },
-      },
-      required: ['notes'],
-    },
-  },
-  { name: 'forget', description: 'Delete notes that are wrong or that the user asked you to forget.', input_schema: { type: 'object', properties: { ids: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'noteIds' } }, required: ['ids'] } },
 ]
 
 // Live Spy scans, only for accounts the Spy is open to (lib/spy/auth.ts).
@@ -466,11 +425,7 @@ export async function POST(request: NextRequest) {
 
   // The account Sicnorp is working on (brand, products, creators, scenes, ads).
   let ws: Workspace = { brand: null, products: [], creators: [], scenes: [], ads: [], credits: null, freeCreator: false }
-  let memory: Awaited<ReturnType<typeof loadMemory>> = { enabled: false, notes: [] }
-  await Promise.all([
-    loadWorkspace(supabase, userId).then(w => { ws = w }, () => { /* optional */ }),
-    loadMemory(supabase, userId).then(m => { memory = m }, () => { /* optional */ }),
-  ])
+  try { ws = await loadWorkspace(supabase, userId) } catch { /* optional */ }
   ws.spy = isAdminEmail(userData.user?.email)
   ws.magi = canAccessMagi(userData.user?.email)
 
@@ -478,7 +433,7 @@ export async function POST(request: NextRequest) {
   // a script, a creator or a brand update stays on Sonnet. Caching keeps the
   // fixed prompt (tools + instructions + account) at ~5-10% of the price.
   const heavy = needsSmart(message, command, merged.length)
-  let preset: typeof WRITER | typeof FAST = heavy ? WRITER : FAST
+  const preset = heavy ? SMART : FAST
   const cachedHistory: Anthropic.MessageParam[] = merged.map((m, i) => i === merged.length - 1
     ? { role: m.role, content: [{ type: 'text', text: m.content, cache_control: { type: 'ephemeral' } }] }
     : m)
@@ -505,36 +460,17 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const params: Anthropic.MessageCreateParamsNonStreaming = {
+    const msg = await anthropic.messages.create({
       ...preset,
-      max_tokens: 10000,   // thinking counts towards it
+      max_tokens: 3500,
       system: [
         { type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } },
-        { type: 'text', text: `${formatWorkspace(ws)}\n\n${formatMemory(memory)}\n${ws.spy ? SPY_ON : ''}${ws.magi ? `\n\n${PS2_ON}` : ''}\n\nToday is ${new Date().toISOString().slice(0, 10)}.`, cache_control: { type: 'ephemeral' } },
+        { type: 'text', text: `${formatWorkspace(ws)}\n${ws.spy ? SPY_ON : ''}${ws.magi ? `\n\n${PS2_ON}` : ''}\n\nToday is ${new Date().toISOString().slice(0, 10)}.`, cache_control: { type: 'ephemeral' } },
       ],
-      tools: [...(ws.magi ? withPs2(TOOLS) : TOOLS), ...(ws.spy ? [SPY_TOOL] : []), ...(memory.enabled ? MEMORY_TOOLS : memory.notes.length ? [MEMORY_TOOLS[1]] : [])],
+      tools: [...(ws.magi ? withPs2(TOOLS) : TOOLS), ...(ws.spy ? [SPY_TOOL] : [])],
       messages: [...cachedHistory, { role: 'user', content: context ? `${context}\n\n${message}` : message }],
-    }
-    let msg = await anthropic.messages.create(params)
+    })
     logCost(preset.model, msg.usage)
-    // "Yes, do that one" looks like small talk, so it reaches Haiku. When the
-    // answer turns out to be something written, Sonnet writes it instead.
-    if (preset.model === FAST.model && msg.content.some(b => b.type === 'tool_use' && WRITTEN.has(b.name))) {
-      preset = WRITER
-      Object.assign(params, preset)
-      msg = await anthropic.messages.create(params)
-      logCost(preset.model, msg.usage)
-    }
-    const called = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use')
-    const noted = await applyMemoryTools(supabase, userId, called, memory.notes)
-    // Only took notes and said nothing: hand the notes back so the user gets an answer.
-    if (called.length && called.every(b => b.name === 'remember' || b.name === 'forget') && !msg.content.some(b => b.type === 'text' && b.text.trim())) {
-      msg = await anthropic.messages.create({
-        ...params,
-        messages: [...params.messages, { role: 'assistant', content: msg.content }, { role: 'user', content: called.map(b => ({ type: 'tool_result' as const, tool_use_id: b.id, content: 'Done. Now answer the user.' })) }],
-      })
-      logCost(preset.model, msg.usage)
-    }
     const text = msg.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map(b => b.text).join('\n\n')
       // Drop any card note the model echoed from the history.
       .replace(/\[\[card[\s\S]*?\]\]/g, '')
@@ -546,7 +482,6 @@ export async function POST(request: NextRequest) {
       .map(b => toCard(b.name, b.input, ws))
       .filter((c): c is Card => c !== null)
       .slice(0, 4)
-    if (noted.length) cards.push({ type: 'memory', changes: noted })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const replyUse = uses.find(b => b.name === 'suggest_replies')?.input as any
     const suggestions = (Array.isArray(replyUse?.replies) ? replyUse.replies : [])
@@ -555,7 +490,7 @@ export async function POST(request: NextRequest) {
     charge?.commit()
     const usage: ChatUsage = { used: typeof bumped === 'number' ? bumped : usedToday + 1, free: freePerDay, charged: charge ? CHAT_MSG_CR : 0 }
     return NextResponse.json({
-      text: text || (cards.some(c => c.type !== 'memory') ? 'Here you go.' : noted.length ? 'Got it.' : 'Tell me a bit more about what you sell and who buys it.'),
+      text: text || (cards.length ? 'Here you go.' : 'Tell me a bit more about what you sell and who buys it.'),
       cards,
       suggestions,
       usage,
@@ -570,9 +505,6 @@ export async function POST(request: NextRequest) {
 
 // Words that mean "make something" (a plan, a script, a creator, a brand fix).
 const CREATIVE = /\b(spy|trend|trends|trending|viral|competitor|competitors|niche|ad|ads|video|ugc|script|hook|hooks|variant|test|testing|plan|campaign|creator|influencer|face|scene|brand|profile|remake|angle|angles|caption|captions|photo|photos|clip|voice|strategy|launch|idea|ideas|change|make|create|write|design|swap|instead|shorter|punchier|longer)\b/i
-
-// Cards made of words people will hear or read.
-const WRITTEN = new Set(['propose_video_ad', 'propose_voiceover', 'give_hooks', 'give_captions', 'propose_campaign', 'propose_creator'])
 
 function needsSmart(message: string, command: string, turns: number): boolean {
   if (command) return true

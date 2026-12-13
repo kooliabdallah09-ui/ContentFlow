@@ -47,7 +47,6 @@ function cardSummary(c: Card): string {
     case 'creator': return `[[card AI creator ${c.name} (${[c.gender, c.ageRange, c.styles.join('/'), c.hairColor && `${c.hairColor} hair`, c.hairstyle, c.eyeColor && `${c.eyeColor} eyes`, ...(c.features ?? [])].filter(Boolean).join(', ')}; look: ${c.description}): ${c.stage === 'done' ? `CREATED [creatorId ${c.creatorId}]` : c.stage === 'pick' ? 'portraits made, user is picking' : 'proposed, not created yet'}]]`
     case 'scene': return `[[card Scene: ${c.description}. ${c.stage === 'done' ? `CREATED [sceneId ${c.sceneId}]` : 'Not created yet.'}]]`
     case 'brand': return `[[card Brand profile update: ${Object.entries(c.fields).map(([k, v]) => `${k}=${v}`).join('; ')}. ${c.stage === 'done' ? 'SAVED' : 'Not saved yet.'}]]`
-    case 'memory': return `[[card Memory: ${c.changes.map(n => `${n.undone ? 'undone by the user: ' : n.forgot ? 'forgot: ' : 'noted: '}${n.text}`).join('; ')}]]`
     case 'ads': return '[[card Showed the latest ads]]'
     case 'spy': return '[[card Showed the Spy list of competitor ads]]'
     case 'spy-scan': return spySummary(c)
