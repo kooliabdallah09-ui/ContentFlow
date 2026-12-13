@@ -193,7 +193,7 @@ export default function LandingPage() {
                       Pick a name, niche, look, and aesthetic from chips — or just describe them. ContentFlow generates a photorealistic portrait and 4K character sheet.
                     </p>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      {['NB Pro 4K', 'Character sheets', 'Reference upload'].map(t => (
+                      {['Nano Banana 3', 'Character sheets', 'Reference upload'].map(t => (
                         <span key={t} style={{ fontSize: 11.5, padding: '4px 12px', borderRadius: 999, border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.35)', fontWeight: 500 }}>{t}</span>
                       ))}
                     </div>
@@ -222,7 +222,7 @@ export default function LandingPage() {
                   {/* Floating labels on portrait */}
                   <div style={{ position: 'absolute', top: 28, right: 28, zIndex: 2, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
                     <span style={{ fontSize: 11.5, padding: '5px 13px', borderRadius: 999, background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.8)', backdropFilter: 'blur(12px)', fontWeight: 500 }}>Photorealistic · 4K</span>
-                    <span style={{ fontSize: 11.5, padding: '5px 13px', borderRadius: 999, background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.8)', backdropFilter: 'blur(12px)', fontWeight: 500 }}>NB Pro</span>
+                    <span style={{ fontSize: 11.5, padding: '5px 13px', borderRadius: 999, background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.8)', backdropFilter: 'blur(12px)', fontWeight: 500 }}>Nano Banana 3</span>
                   </div>
                 </div>
               </div>
@@ -394,7 +394,7 @@ const FEATURE_TABS = [
       {
         title: 'Build your AI creator in minutes',
         body: 'Pick a name, niche, look, and aesthetic from chips — or just describe them. ContentFlow generates a photorealistic portrait and 4K character sheet. Your creator, yours forever.',
-        tags: ['NB Pro 4K', 'Character sheets', 'Reference upload'],
+        tags: ['Nano Banana 3', 'Character sheets', 'Reference upload'],
         gradient: 'linear-gradient(135deg, #c8a060 0%, #7a3a10 100%)',
         img: '/feat-create-influencer.png',
         imgPosition: 'top center',
@@ -448,7 +448,7 @@ const FEATURE_TABS = [
       {
         title: 'Studio-quality photos',
         body: 'Generate editorial product shots, lifestyle photos, and social content from a single prompt. No photographer needed.',
-        tags: ['NB Pro 4K', '4K resolution', 'Batch generate'],
+        tags: ['Nano Banana 3', '4K resolution', 'Batch generate'],
         gradient: 'linear-gradient(135deg, #5a3a1a 0%, #2a1a0a 100%)',
         img: undefined as string | undefined,
         imgPosition: 'top center',

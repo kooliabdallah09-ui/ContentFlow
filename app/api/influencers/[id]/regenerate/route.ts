@@ -31,7 +31,7 @@ const REGEN_SYSTEM = `You are rewriting the visual APPEARANCE PROMPT for an exis
 
 Return ONLY valid JSON, no markdown:
 {
-  "appearance_prompt": "a detailed Nano Banana Pro image prompt for their canonical portrait"
+  "appearance_prompt": "a detailed Nano Banana 3 image prompt for their canonical portrait"
 }
 
 appearance_prompt rules:
@@ -146,6 +146,7 @@ ${influencer.appearance_prompt}`
       style: 'realistic' as const,
       ratio: '4:5' as const,
       model,
+      resolution: model === 'pro' ? '2K' as const : undefined,
       referenceImages: originalRefs.length ? originalRefs : undefined,
       referenceHint: originalRefs.length
         ? 'The person in the attached reference photo(s) IS this character — preserve their exact face, hair, skin tone, and distinctive features. Apply the prompt as framing + expression around them; do NOT invent a different person.'

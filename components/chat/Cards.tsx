@@ -1093,8 +1093,8 @@ function CreatorCard({ card, ctx }: { card: CreatorCardT; ctx: CardCtx }) {
           <div className="sx-trait">
             <span>Model</span>
             <div>
-              <button type="button" className={model === 'pro' ? 'on' : ''} onClick={() => set({ model: 'pro' })}>Nano Banana 3 <small>{free ? 'free' : `${CREATOR_CREATE_CR} cr`}</small></button>
-              <button type="button" className={model === 'nb2' ? 'on' : ''} onClick={() => set({ model: 'nb2' })}>Fast <small>{free ? 'free' : `${CREATOR_CREATE_NB2_CR} cr`}</small></button>
+              <button type="button" className={model === 'pro' ? 'on' : ''} onClick={() => set({ model: 'pro' })}>Best 2K <small>{free ? 'free' : `${CREATOR_CREATE_CR} cr`}</small></button>
+              <button type="button" className={model === 'nb2' ? 'on' : ''} onClick={() => set({ model: 'nb2' })}>Fast 1K <small>{free ? 'free' : `${CREATOR_CREATE_NB2_CR} cr`}</small></button>
             </div>
           </div>
         </div>
@@ -1214,6 +1214,38 @@ function BrandCard({ card, ctx }: { card: Extract<Card, { type: 'brand' }>; ctx:
   )
 }
 
+/* ── What Sicnorp noted ────────────────────────────────────────────────── */
+
+// A quiet line, not a card: the note is already saved, Undo takes it back.
+function MemoryNote({ card, ctx }: { card: Extract<Card, { type: 'memory' }>; ctx: CardCtx }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function undo(i: number) {
+    const n = card.changes[i]
+    setBusy(true); setError('')
+    try {
+      const token = await ctx.token()
+      const [method, body] = n.forgot ? ['POST', { kind: n.kind, text: n.text }] : n.was ? ['PATCH', { id: n.id, text: n.was }] : ['DELETE', { id: n.id }]
+      const r = await fetch('/api/memory', { method: method as string, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })
+      // 404 on a delete: it was already removed on the Memory page.
+      if (!r.ok && !(method === 'DELETE' && r.status === 404)) throw new Error((await r.json().catch(() => ({}))).error || 'Could not undo that.')
+      ctx.update({ changes: card.changes.map((c, j) => j === i ? { ...c, undone: true } : c) })
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not undo that.') } finally { setBusy(false) }
+  }
+  return (
+    <div className="sx-mem">
+      {card.changes.map((n, i) => (
+        <div key={`${n.id}${i}`} className={n.undone ? 'off' : undefined}>
+          <Link href="/memory">{n.forgot ? 'Forgot' : n.was ? 'Updated' : 'Noted'}</Link>
+          <span>{n.text}</span>
+          {n.undone ? <em>Undone</em> : <button onClick={() => undo(i)} disabled={busy}>Undo</button>}
+        </div>
+      ))}
+      {error ? <div className="sx-err" role="alert">{error}</div> : null}
+    </div>
+  )
+}
+
 /* ── Latest ads ────────────────────────────────────────────────────────── */
 
 function AdsCard({ card, ctx }: { card: Extract<Card, { type: 'ads' }>; ctx: CardCtx }) {
@@ -1269,6 +1301,7 @@ export function CardView({ card, ctx }: { card: Card; ctx: CardCtx }) {
     case 'creator': inner = <CreatorCard card={card} ctx={ctx} />; break
     case 'scene': inner = <SceneCard card={card} ctx={ctx} />; break
     case 'brand': inner = <BrandCard card={card} ctx={ctx} />; break
+    case 'memory': inner = <MemoryNote card={card} ctx={ctx} />; break
     case 'ads': inner = <AdsCard card={card} ctx={ctx} />; break
     case 'spy': inner = <Spy ctx={ctx} />; break
     case 'spy-scan': inner = <SpyScanCard card={card} ctx={ctx} />; break

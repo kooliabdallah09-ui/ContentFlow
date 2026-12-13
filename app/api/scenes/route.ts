@@ -132,6 +132,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       style: 'realistic',
       ratio: '16:9',
       model,
+      resolution: model === 'pro' ? '2K' : undefined,
       referenceImages: referenceImages.length ? referenceImages : undefined,
       referenceHint: referenceImages.length
         ? 'The attached reference photos define this exact PLACE — architecture, materials, decor, palette, and lighting must match. Render the same environment EMPTY (no people, no products) so downstream shoots can populate it. Preserve visible signage, artwork, and distinctive props faithfully.'

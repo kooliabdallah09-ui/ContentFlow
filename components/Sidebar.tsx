@@ -27,6 +27,9 @@ const PlusIcon = () => (
 const SpyIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>
 )
+const MemoryIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>
+)
 const GridIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
 )
@@ -145,6 +148,7 @@ export function Sidebar({ currentPath, mobileOpen, onMobileClose, collapsed, onT
         {link('/watchlist', 'Spy', <SpyIcon />, isActive('/watchlist'))}
         {link('/library', 'Library', <Icon.Library />, isActive('/library'))}
         {link('/analytics', 'Results', <Icon.TrendUp />, isActive('/analytics'))}
+        {link('/memory', 'Memory', <MemoryIcon />, isActive('/memory'))}
         <button type="button" className="nav-item" onClick={() => { handleNavClick(); openAllTools() }} title={collapsed ? 'All tools' : undefined}>
           <GridIcon />
           <span style={{ flex: 1, textAlign: 'left' }}>All tools</span>

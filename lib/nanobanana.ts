@@ -17,12 +17,14 @@ const NANO_BANANA_MODEL = 'google/nano-banana-pro'
 const GOOGLE_PRO_MODEL = process.env.GOOGLE_NANO_BANANA_PRO_MODEL || 'gemini-3-pro-image'
 const GOOGLE_NB2_MODEL = process.env.GOOGLE_NANO_BANANA_MODEL || 'gemini-2.5-flash-image'
 // Nano Banana 3 (released 2026-12-08, "Stable" on the Gemini API model page).
-// It now serves every 'pro' request: Google lists it at $0.0336 (1K) /
-// $0.0504 (2K) / $0.113 (4K) per image vs Pro's $0.134 / $0.134 / $0.24.
+// It now serves every request: Google lists it at $0.0336 (1K) / $0.0504 (2K)
+// / $0.113 (4K) per image vs Pro's $0.134 / $0.134 / $0.24. The cheaper
+// setting ('nb2') is the same model at 1K, which costs less than the old Nano
+// Banana 2 ($0.039). No size asked means 1K, so a paid 'pro' choice must ask for 2K.
 // Vertex is asked first. If Vertex doesn't have it, the Gemini API is asked;
 // only when both refuse the model does the request fall back to Nano Banana
-// Pro, so nothing breaks. Results carry the model that really made them.
-// Set NANO_BANANA_3=0 to go back to Pro only.
+// Pro (or 2 for the cheaper setting), so nothing breaks. Results carry the model that really made them.
+// Set NANO_BANANA_3=0 to go back to Pro and 2.
 const GOOGLE_NB3_MODEL = process.env.GOOGLE_NANO_BANANA_3_MODEL || 'gemini-nano-banana-3'
 const NB3_ON = process.env.NANO_BANANA_3 !== '0'
 type ImageModel = 'pro' | 'nb2' | 'nb3'
@@ -263,13 +265,14 @@ async function callNanoBanana(
   model: 'pro' | 'nb2' = 'pro',
   resolution?: '1K' | '2K' | '4K',
 ): Promise<NanoBananaResult> {
-  // 'pro' means "our premium image model", which is now Nano Banana 3.
-  if (model === 'pro' && NB3_ON) {
+  // 'pro' and 'nb2' are our two settings; both now run on Nano Banana 3.
+  if (NB3_ON) {
+    const size = model === 'nb2' ? '1K' : resolution
     const hasVertex = !!getVertexSA()
     const hasGemini = !!process.env.GOOGLE_GENAI_API_KEY
     if (hasVertex && !nb3Refused.vertex) {
       try {
-        return await callImageModel(prompt, referenceImages, aspectRatio, 'nb3', resolution)
+        return await callImageModel(prompt, referenceImages, aspectRatio, 'nb3', size)
       } catch (e) {
         if (!isModelUnavailable(e)) throw e
         nb3Refused.vertex = true
@@ -279,14 +282,14 @@ async function callNanoBanana(
     }
     if (hasGemini && !nb3Refused.gemini) {
       try {
-        return await callNanoBananaGoogle(prompt + ANTI_UI_GUARD, referenceImages, aspectRatio, 'nb3', resolution)
+        return await callNanoBananaGoogle(prompt + ANTI_UI_GUARD, referenceImages, aspectRatio, 'nb3', size)
       } catch (e) {
         // On Vertex-first setups the Gemini API is only a second chance, so any
         // failure there goes on to Pro; only a refused model is remembered.
         const refused = isModelUnavailable(e)
         if (refused) nb3Refused.gemini = true
         else if (!hasVertex) throw e
-        console.warn('[nanobanana] Gemini API failed on Nano Banana 3, using Pro:', e instanceof Error ? e.message.slice(0, 200) : e)
+        console.warn('[nanobanana] Gemini API failed on Nano Banana 3, using the older model:', e instanceof Error ? e.message.slice(0, 200) : e)
       }
     }
   }
@@ -379,10 +382,10 @@ export async function generateNanoBananaImage(
     referenceImages?: Array<{ base64: string; mimeType: string }>
     // Override the product-preservation ref hint (e.g. identity refs for people).
     referenceHint?: string
-    // 'pro' (default) = Nano Banana Pro; 'nb2' = Nano Banana 2 — about half
-    // the cost, weaker identity fidelity, more prone to small mistakes.
+    // Both run on Nano Banana 3: 'pro' (default) at the resolution below,
+    // 'nb2' always at 1K, the cheaper setting.
     model?: 'pro' | 'nb2'
-    // NB Pro output resolution — '4K' costs ~1.7x the 1K/2K rate.
+    // Output size for 'pro'. Left out = 1K.
     resolution?: '1K' | '2K' | '4K'
     // Raw mode: send the prompt verbatim — no style/ratio/reference hint
     // wrapping. Aspect ratio + resolution still go as API params.

@@ -663,17 +663,17 @@ const CONTENT_TYPES: ContentType[] = [
     key: 'image', label: 'Product Image', sub: 'AI photo · studio shot', color: 'var(--ink)',
     crBase: 5,
     opts: [
-      { key: 'quality', choices: ['Budget (NB2)', 'Standard (NBPro 2K)', '4K (NBPro 4K)'], default: 'Budget (NB2)' },
+      { key: 'quality', choices: ['Fast (1K)', 'Best (2K)', 'Max (4K)'], default: 'Fast (1K)' },
     ],
-    crMod: (s) => s.quality === '4K (NBPro 4K)' ? 18 : s.quality === 'Standard (NBPro 2K)' ? 9 : 5,
+    crMod: (s) => s.quality === 'Max (4K)' ? 18 : s.quality === 'Best (2K)' ? 9 : 5,
   },
   {
     key: 'influencer', label: 'AI Influencer', sub: 'Lifestyle · portrait', color: 'var(--ink)',
     crBase: 8,
     opts: [
-      { key: 'quality', choices: ['Budget (NB2)', 'Standard (NBPro 2K)', '4K (NBPro 4K)'], default: 'Budget (NB2)' },
+      { key: 'quality', choices: ['Fast (1K)', 'Best (2K)', 'Max (4K)'], default: 'Fast (1K)' },
     ],
-    crMod: (s) => s.quality === '4K (NBPro 4K)' ? 26 : s.quality === 'Standard (NBPro 2K)' ? 14 : 8,
+    crMod: (s) => s.quality === 'Max (4K)' ? 26 : s.quality === 'Best (2K)' ? 14 : 8,
   },
   {
     key: 'cinematic', label: 'Cinematic Video', sub: 'Seedance · scene video', color: 'var(--ink)',
@@ -705,9 +705,9 @@ const CONTENT_TYPES: ContentType[] = [
     crBase: 6 * CAROUSEL_SLIDE_CR,
     opts: [
       { key: 'slides', choices: ['4', '6', '8', '10'], default: '6' },
-      { key: 'model', choices: ['Budget (NB2)', 'Standard (NBPro)'], default: 'Standard (NBPro)' },
+      { key: 'model', choices: ['Fast (1K)', 'Best (2K)'], default: 'Best (2K)' },
     ],
-    crMod: (s) => (parseInt(s.slides) || 6) * (s.model === 'Budget (NB2)' ? CAROUSEL_SLIDE_NB2_CR : CAROUSEL_SLIDE_CR),
+    crMod: (s) => (parseInt(s.slides) || 6) * (s.model === 'Fast (1K)' ? CAROUSEL_SLIDE_NB2_CR : CAROUSEL_SLIDE_CR),
   },
 ]
 

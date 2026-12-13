@@ -77,7 +77,7 @@ export type Card =
       type: 'creator'
       name: string; gender: string; ageRange: string; styles: string[]; description: string; why?: string
       hairColor?: string; eyeColor?: string; hairstyle?: string; features?: string[]
-      /** 'pro' = Nano Banana 3, 'nb2' = the cheaper model. */
+      /** Nano Banana 3: 'pro' at 2K, 'nb2' at 1K (cheaper). */
       model?: 'pro' | 'nb2'
       /** True while the "change something" box is open. */
       editing?: boolean
@@ -117,6 +117,7 @@ export type Card =
       /** Patterns are in: usable, only the breakdown of #1 may still be coming. */
       read?: boolean
     }
+  | { type: 'memory'; changes: MemoryChange[] }
   | { type: 'teardown' }
   | { type: 'open'; toolId: string; href: string; label: string; sub?: string }
   | { type: 'error'; message: string }
@@ -130,6 +131,19 @@ export const BRAND_FIELDS = {
   tone_of_voice: 'Tone',
 } as const
 export type BrandField = keyof typeof BRAND_FIELDS
+
+// What Sicnorp remembers about a user from one chat to the next (lib/memory.ts).
+export const MEMORY_KINDS = {
+  biz: 'Business and goal',
+  taste: 'Their taste',
+  done: 'Done and next',
+  worked: 'What worked',
+} as const
+export type MemoryKind = keyof typeof MEMORY_KINDS
+export const MEMORY_MAX = 80
+export interface Memory { id: string; kind: MemoryKind; text: string; source: 'chat' | 'user' | 'edited'; at: string }
+/** One thing Sicnorp noted, corrected (`was`) or forgot during a message. */
+export interface MemoryChange { id: string; kind: MemoryKind; text: string; was?: string; forgot?: boolean; undone?: boolean }
 
 export interface ChatMessage {
   id: string

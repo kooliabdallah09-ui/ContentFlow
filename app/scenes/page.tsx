@@ -220,8 +220,8 @@ export default function ScenesStudio() {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 6 }}>
-              <button onClick={() => setCreateModel('nb2')} style={chip(createModel === 'nb2')}>NB2 · {SCENE_CREATE_NB2_CR} cr</button>
-              <button onClick={() => setCreateModel('pro')} style={chip(createModel === 'pro')}>NB Pro · {SCENE_CREATE_CR} cr</button>
+              <button onClick={() => setCreateModel('nb2')} style={chip(createModel === 'nb2')}>Fast 1K · {SCENE_CREATE_NB2_CR} cr</button>
+              <button onClick={() => setCreateModel('pro')} style={chip(createModel === 'pro')}>Best 2K · {SCENE_CREATE_CR} cr</button>
             </div>
             <button
               onClick={create}

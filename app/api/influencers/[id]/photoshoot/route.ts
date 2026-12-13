@@ -13,9 +13,9 @@ import { canAccessInfluencerStudio } from '@/lib/pov-access'
 
 export const maxDuration = 300
 
-export const PHOTOSHOOT_CR_PER_IMAGE = 8       // NB Pro w/ reference ≈ $0.15 raw × 1.4
-export const PHOTOSHOOT_NB2_CR_PER_IMAGE = 4   // Nano Banana 2 — cheaper, less faithful
-export const PHOTOSHOOT_4K_CR_PER_IMAGE = 14   // NB Pro 4K: $0.24 raw × 1.4 markup ≈ 14 cr
+export const PHOTOSHOOT_CR_PER_IMAGE = 8       // Nano Banana 3 at 2K
+export const PHOTOSHOOT_NB2_CR_PER_IMAGE = 4   // Nano Banana 3 at 1K
+export const PHOTOSHOOT_4K_CR_PER_IMAGE = 14   // Nano Banana 3 at 4K
 
 function supa() {
   return createClient(
@@ -277,16 +277,6 @@ Hyper-realistic candid smartphone photograph. REAL, individual attractive person
 
 The output is the photograph itself, full-bleed. Absolutely NO camera interface elements, no shutter button, no viewfinder overlay, no on-screen text, no status bar, no app UI, no watermark, no borders.`
 
-    // NB2 handles few reference images — with the full set (12-panel sheet
-    // + portrait + product angles) it ignored the product entirely. On NB2,
-    // slim to the sheet + first product angle. Pro keeps everything.
-    let effIdentityRefs = identityRefs
-    let effProductRefs = productRefs
-    if (model === 'nb2' && productRefs.length) {
-      effIdentityRefs = identityRefs.slice(-1)   // the sheet (last pushed)
-      effProductRefs = productRefs.slice(0, 1)
-    }
-
     const generateBatch = (indices: number[]) =>
       Promise.allSettled(
         indices.map(i =>
@@ -294,10 +284,10 @@ The output is the photograph itself, full-bleed. Absolutely NO camera interface 
             style: 'realistic',
             ratio,
             model,
-            resolution: quality === '4k' ? '4K' : undefined,
-            referenceImages: [...effIdentityRefs, ...guestRefs, ...effProductRefs, ...sceneRefs, ...(sceneRef ? [sceneRef] : [])],
-            referenceHint: (effProductRefs.length || sceneRefs.length)
-              ? `The FIRST ${effIdentityRefs.length} reference image(s) define this exact person — face, hair, skin tone, build ONLY; whatever top / shirt / jacket they wear in those reference photos is IRRELEVANT and must NOT appear in the output.${effProductRefs.length ? ` The next ${effProductRefs.length} image(s) show the EXACT product${wearable ? ` — the person is WEARING this exact garment as their outfit's top layer in the output, with print, label text and colours reproduced exactly; do NOT layer any other jacket/hoodie/coat over it and do NOT substitute a different top` : ' — preserve its packaging/print, label text, colours, shape and proportions perfectly'}; never redesign it.` : ''}${sceneRefs.length ? ' The LAST image(s) show a scene/outfit/object to incorporate faithfully.' : ''} Apply the prompt as framing around them.`
+            resolution: quality === '4k' ? '4K' : quality === 'pro' ? '2K' : undefined,
+            referenceImages: [...identityRefs, ...guestRefs, ...productRefs, ...sceneRefs, ...(sceneRef ? [sceneRef] : [])],
+            referenceHint: (productRefs.length || sceneRefs.length)
+              ? `The FIRST ${identityRefs.length} reference image(s) define this exact person — face, hair, skin tone, build ONLY; whatever top / shirt / jacket they wear in those reference photos is IRRELEVANT and must NOT appear in the output.${productRefs.length ? ` The next ${productRefs.length} image(s) show the EXACT product${wearable ? ` — the person is WEARING this exact garment as their outfit's top layer in the output, with print, label text and colours reproduced exactly; do NOT layer any other jacket/hoodie/coat over it and do NOT substitute a different top` : ' — preserve its packaging/print, label text, colours, shape and proportions perfectly'}; never redesign it.` : ''}${sceneRefs.length ? ' The LAST image(s) show a scene/outfit/object to incorporate faithfully.' : ''} Apply the prompt as framing around them.`
               : 'The attached reference images define this exact person — face, hair, skin tone, build ONLY; their clothing may change per the prompt. Apply the prompt as scene + framing around them.',
           }),
         ),

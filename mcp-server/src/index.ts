@@ -23,10 +23,8 @@ interface ImageResult {
   mimeType: string
 }
 
-const GOOGLE_PRO_MODEL = process.env.GOOGLE_NANO_BANANA_PRO_MODEL ?? 'gemini-3-pro-image'
-const GOOGLE_NB2_MODEL = process.env.GOOGLE_NANO_BANANA_MODEL ?? 'gemini-2.5-flash-image'
-const VERTEX_REGION_PRO = process.env.GOOGLE_VERTEX_REGION_PRO ?? 'global'
-const VERTEX_REGION_NB2 = process.env.GOOGLE_VERTEX_REGION ?? 'us-central1'
+const IMAGE_MODEL = process.env.GOOGLE_NANO_BANANA_3_MODEL ?? 'gemini-nano-banana-3'
+const VERTEX_REGION = process.env.GOOGLE_VERTEX_REGION_PRO ?? 'global'
 
 let _sa: VertexSA | null = null
 let _tokenCache: { token: string; expiresAt: number } | null = null
@@ -75,14 +73,12 @@ async function generateImage(
   prompt: string,
   options: {
     ratio?: '1:1' | '4:5' | '9:16' | '16:9'
-    model?: 'pro' | 'nb2'
     referenceImages?: Array<{ base64: string; mimeType: string }>
   } = {}
 ): Promise<ImageResult> {
   const sa = getSA()
-  const model = options.model ?? 'pro'
-  const modelId = model === 'nb2' ? GOOGLE_NB2_MODEL : GOOGLE_PRO_MODEL
-  const region = model === 'pro' ? VERTEX_REGION_PRO : VERTEX_REGION_NB2
+  const modelId = IMAGE_MODEL
+  const region = VERTEX_REGION
   const host = region === 'global' ? 'aiplatform.googleapis.com' : `${region}-aiplatform.googleapis.com`
 
   const nbRatio: '1:1' | '4:3' | '3:4' | '16:9' | '9:16' | undefined =
@@ -198,7 +194,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [
     {
       name: 'generate_image',
-      description: 'Generate a high-quality AI image using ContentFlow\'s NanoBanana Pro image engine (same engine as the Studio). Returns the image directly so you can see it.',
+      description: 'Generate a high-quality AI image using ContentFlow\'s Nano Banana 3 image engine (same engine as the Studio). Returns the image directly so you can see it.',
       inputSchema: {
         type: 'object',
         properties: {

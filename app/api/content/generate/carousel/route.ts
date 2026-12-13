@@ -6,6 +6,7 @@ import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
 import { loadBrandContext, formatBrandPrompt } from '@/lib/brand-context'
 import { FAST } from '@/lib/ai-models'
+import { fitSlide } from '@/lib/fit-slides'
 import { CAROUSEL_SLIDE_CR, CAROUSEL_SLIDE_NB2_CR } from '@/lib/image-pricing'
 
 export const maxDuration = 300
@@ -247,6 +248,7 @@ The slides array must have exactly ${safeSlideCount} objects.`
     const allRefs = [...influencerRefs, ...extraRefs]
     const opts = {
       model,
+      resolution: model === 'pro' ? '2K' as const : undefined,
       style: (influencer ? 'realistic' : 'professional') as 'realistic' | 'professional',
       ratio: (platform === 'tiktok' ? '9:16' : platform === 'linkedin' ? '1:1' : '4:5') as '9:16' | '1:1' | '4:5',
       referenceImages: allRefs.length ? allRefs : undefined,
@@ -257,11 +259,11 @@ The slides array must have exactly ${safeSlideCount} objects.`
       referenceImageMimeType: undefined,
     }
     try {
-      return await generateNanoBananaImage(finalPrompt, opts)
+      return await fitSlide(await generateNanoBananaImage(finalPrompt, opts), slideSpecs.length)
     } catch (firstErr) {
       console.warn('[carousel] slide gen failed, retrying in 2s:', firstErr instanceof Error ? firstErr.message : firstErr)
       await new Promise(r => setTimeout(r, 2000))
-      return await generateNanoBananaImage(finalPrompt, opts)
+      return await fitSlide(await generateNanoBananaImage(finalPrompt, opts), slideSpecs.length)
     }
   }
 

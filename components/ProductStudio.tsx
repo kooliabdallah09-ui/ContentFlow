@@ -166,7 +166,7 @@ export default function ProductStudio() {
     disabled: createPhotos.length >= 5,
   })
 
-  const CR = { nb2: 5, pro: 10, '4k': 18 } as const
+  const CR = { nb2: 4, pro: 8, '4k': 14 } as const
 
   // Prefill from Format Library redirects (see UGCPackageBuilder → photo
   // format handling). Reads ?formatKey=&mode=aesthetic&substyle=…&productName=&productDescription=
@@ -790,11 +790,11 @@ export default function ProductStudio() {
               ))}
             </div>
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-              <button onClick={() => setShootModel('nb2')} title="Cheaper — less accurate, can make mistakes" style={chip(shootModel === 'nb2')}>
-                <span className="ps-quality-full">NB2 · 4 cr · less accurate</span>
-                <span className="ps-quality-short">NB2 · 4</span>
+              <button onClick={() => setShootModel('nb2')} title="Cheaper, smaller picture" style={chip(shootModel === 'nb2')}>
+                <span className="ps-quality-full">Fast 1K · 4 cr</span>
+                <span className="ps-quality-short">Fast · 4</span>
               </button>
-              <button onClick={() => setShootModel('pro')} title="Best fidelity" style={chip(shootModel === 'pro')}>NB Pro</button>
+              <button onClick={() => setShootModel('pro')} title="Best fidelity" style={chip(shootModel === 'pro')}>Best</button>
               {shootModel === 'pro' && (
                 <>
                   <button onClick={() => setShootRes('2K')} style={chip(shootRes === '2K')}>2K · 8 cr</button>

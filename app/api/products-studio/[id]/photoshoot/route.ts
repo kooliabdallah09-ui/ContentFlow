@@ -479,7 +479,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest, { params }
         style: mode === 'ad' && !influencersDetail.length ? 'professional' : (influencersDetail.length ? 'realistic' : 'professional'),
         ratio,
         model,
-        resolution: quality === '4k' ? '4K' : undefined,
+        resolution: quality === '4k' ? '4K' : quality === 'pro' ? '2K' : undefined,
         referenceImages: refs,
         referenceHint,
       })
@@ -526,7 +526,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest, { params }
             style: mode === 'ad' && !influencersDetail.length ? 'professional' : (influencersDetail.length ? 'realistic' : 'professional'),
             ratio,
             model,
-            resolution: quality === '4k' ? '4K' : undefined,
+            resolution: quality === '4k' ? '4K' : quality === 'pro' ? '2K' : undefined,
             referenceImages: [
               ...(styleReference ? [styleReference] : []),
               ...styleReferences,

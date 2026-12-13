@@ -6,6 +6,7 @@
 // - SMART (Sonnet 5.5): planning, multi-step briefs, long structured output,
 //   detailed image/video prompt writing, analysis. Thinking off so the small
 //   max_tokens budgets go to the answer, like the old Sonnet 4.6 calls.
+// - WRITER (Sonnet 5.5 + medium thinking): Sicnorp's ads, hooks and captions.
 // - DEEP  (Sonnet 5.5 + adaptive thinking): the few hardest jobs (motion ad
 //   code, Studio "Aether"). Give these a large max_tokens.
 //
@@ -28,6 +29,14 @@ export const SMART = {
   model: SONNET,
   thinking: { type: 'between_tools' } as unknown as Anthropic.ThinkingConfigParam,
 } as const
+
+// Sicnorp's scripts. A little thinking first made the lines clearly less
+// generic in side-by-side tests (2026-12-13), for about the same price.
+export const WRITER = {
+  model: SONNET,
+  thinking: { type: 'adaptive' },
+  output_config: { effort: 'medium' },
+} as const satisfies Partial<Anthropic.MessageCreateParamsNonStreaming>
 
 export const DEEP = {
   model: SONNET,

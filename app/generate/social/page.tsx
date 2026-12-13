@@ -1225,8 +1225,8 @@ export default function SocialPage() {
               </label>
               <div style={{ display: 'flex', gap: 8 }}>
                 {([
-                  ['pro', 'Nano Banana 3', `best quality · ${CAROUSEL_SLIDE_CR} cr/slide`],
-                  ['nb2', 'Nano Banana 2', `cheaper · ${CAROUSEL_SLIDE_NB2_CR} cr/slide · not as accurate, can make mistakes`],
+                  ['pro', 'Nano Banana 3', `2K, best quality · ${CAROUSEL_SLIDE_CR} cr/slide`],
+                  ['nb2', 'Nano Banana 3 Fast', `1K, smaller picture · ${CAROUSEL_SLIDE_NB2_CR} cr/slide`],
                 ] as const).map(([id, label, note]) => {
                   const active = carModel === id
                   return (
@@ -1520,7 +1520,7 @@ export default function SocialPage() {
                         type="button"
                         onClick={e => { e.stopPropagation(); retrySlide(i) }}
                         disabled={!!slide.retrying}
-                        title={`Regenerate slide ${i + 1} (${carModel === 'nb2' ? 3 : 5} cr)`}
+                        title={`Regenerate slide ${i + 1} (${carModel === 'nb2' ? CAROUSEL_SLIDE_NB2_CR : CAROUSEL_SLIDE_CR} cr)`}
                         style={{
                           flexShrink: 0,
                           display: 'inline-flex', alignItems: 'center', gap: 5,
@@ -1533,7 +1533,7 @@ export default function SocialPage() {
                       >
                         {slide.retrying
                           ? <><Loader2 size={12} className="animate-spin" /> Retrying…</>
-                          : <><RotateCcw size={12} /> Retry · {carModel === 'nb2' ? 3 : 5}cr</>}
+                          : <><RotateCcw size={12} /> Retry · {carModel === 'nb2' ? CAROUSEL_SLIDE_NB2_CR : CAROUSEL_SLIDE_CR}cr</>}
                       </button>
                     )}
                   </div>

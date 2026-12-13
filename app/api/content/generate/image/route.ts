@@ -316,9 +316,9 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
         urls,
         usedReference: !!safeRefBase64,
         referenceCount: imageOpts.referenceImages?.length ?? (safeRefBase64 ? 1 : 0),
-        model: model === 'nb2' ? 'nano-banana-2' : 'nano-banana-pro',
+        model: generated[0]?.modelUsed ?? 'gemini-nano-banana-3',
         modelUsed: generated[0]?.modelUsed ?? null, // Google's id for the model that really ran
-        resolution: model === 'pro' ? resolution : null,
+        resolution: model === 'pro' ? resolution : '1K',
         generatedAt: new Date().toISOString(),
       },
       credit_cost: creditCost,

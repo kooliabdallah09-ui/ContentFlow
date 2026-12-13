@@ -5,7 +5,7 @@
 //      idea" one-liner (age band, vibe, niche). Example output:
 //        "a mid-20s influencer who posts everyday skincare routines"
 //   2. Sonnet turns that idea + optional custom persona details into a
-//      full Nano Banana Pro image prompt for the hero frame — realistic,
+//      full Nano Banana 3 image prompt for the hero frame — realistic,
 //      shot-on-iPhone, ready to render.
 //
 // Both calls are fail-soft: if either errors we fall back to a plain
@@ -110,7 +110,7 @@ export interface CharacterPromptInput {
 
 export interface CharacterPromptOutput {
   characterIdea: string   // Haiku's one-liner (kept for save-actor metadata)
-  imagePrompt: string     // Sonnet's Nano Banana Pro prompt
+  imagePrompt: string     // Sonnet's Nano Banana 3 prompt
 }
 
 const HAIKU_SYSTEM = `You draft a single one-line "character idea" for a UGC influencer that fits a product.
@@ -123,7 +123,7 @@ Rules:
 - No brand names, no invented account handles, no hashtags.
 - Just the sentence — no preamble, no quotes.`
 
-const SONNET_SYSTEM = `You are an image-prompt engineer for Nano Banana Pro. You expand a one-line character idea into a complete image prompt for a realistic AI-influencer selfie hero frame.
+const SONNET_SYSTEM = `You are an image-prompt engineer for Nano Banana 3. You expand a one-line character idea into a complete image prompt for a realistic AI-influencer selfie hero frame.
 
 Rules — non-negotiable:
 - Output ONE paragraph, 80-160 words. Plain prose. No lists, no headers, no fences.
@@ -196,9 +196,9 @@ export async function buildCharacterPrompt(input: CharacterPromptInput): Promise
         content: `Character idea: ${characterIdea}
 ${productLine}
 ${directionLine}
-Product image ${input.hasProductImage ? 'IS' : 'is NOT'} attached to Nano Banana Pro as a reference image.${personaBlock(input.customPersona)}${shotDirectionBlock(input.formatKey, input.formatSpec, { hasPackagingRef: input.hasPackagingRef })}${input.productType === 'website' ? `\n\nWEBSITE PRODUCT — CRITICAL: ${websiteProductDirection(input.formatKey)}` : ''}
+Product image ${input.hasProductImage ? 'IS' : 'is NOT'} attached to Nano Banana 3 as a reference image.${personaBlock(input.customPersona)}${shotDirectionBlock(input.formatKey, input.formatSpec, { hasPackagingRef: input.hasPackagingRef })}${input.productType === 'website' ? `\n\nWEBSITE PRODUCT — CRITICAL: ${websiteProductDirection(input.formatKey)}` : ''}
 
-Write the finished Nano Banana Pro image prompt now.`,
+Write the finished Nano Banana 3 image prompt now.`,
       }],
     })
     const raw = (msg.content[0] as { type: 'text'; text: string }).text.trim()

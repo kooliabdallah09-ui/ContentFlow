@@ -81,7 +81,7 @@ Return ONLY valid JSON, no markdown, exactly this shape:
   "bio": "1-2 sentence public bio in their own voice, no hashtags",
   "personality": "2-3 sentences: energy, humor style, how they talk to camera",
   "niche": "what they post about, 3-8 words",
-  "appearance_prompt": "a detailed Nano Banana Pro image prompt for their canonical portrait"
+  "appearance_prompt": "a detailed Nano Banana 3 image prompt for their canonical portrait"
 }
 
 appearance_prompt rules — write a prompt that produces a STUNNING, HIGHLY ATTRACTIVE portrait:
@@ -330,6 +330,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
       style: 'realistic' as const,
       ratio: '4:5' as const,
       model,
+      resolution: model === 'pro' ? '2K' as const : undefined,
       referenceImages: referenceImages.length ? referenceImages : undefined,
       referenceHint: referenceImages.length
         ? 'The person in the attached reference photo(s) IS this character — preserve their exact face, hair, skin tone, and distinctive features. Apply the prompt as framing + expression around them; do NOT invent a different person.'

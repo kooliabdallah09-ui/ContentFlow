@@ -246,7 +246,7 @@ AI PRODUCTION PIPELINE — what will actually render your specs
 ═══════════════════════════════════════════════════════════════════════
 
 Images (photos, hero shots, carousel slides, meme covers)
-  Engine: Nano Banana Pro / Nano Banana 2 (Google Gemini image models)
+  Engine: Nano Banana 3 (Google Gemini image model)
   ✅ Strong:  photoreal humans, product close-ups, food, lifestyle scenes,
              textured backgrounds, editorial lighting, atmospheric b-roll,
              using an attached reference image as the exact subject.

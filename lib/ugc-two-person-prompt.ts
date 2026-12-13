@@ -54,7 +54,7 @@ Rules:
 - No brand names, no handles, no hashtags.
 - Just the sentence — no preamble, no quotes.`
 
-const TWO_PERSON_IMAGE_SYSTEM = `You are an image-prompt engineer for Nano Banana Pro. You expand a two-character brief into a complete image prompt for a realistic two-person UGC hero frame.
+const TWO_PERSON_IMAGE_SYSTEM = `You are an image-prompt engineer for Nano Banana 3. You expand a two-character brief into a complete image prompt for a realistic two-person UGC hero frame.
 
 Rules — non-negotiable:
 - Output ONE paragraph, 100-200 words. Plain prose. No lists, no headers, no fences.
@@ -164,7 +164,7 @@ ${productLine}
 ${directionLine}
 Product image ${input.hasProductImage ? 'IS' : 'is NOT'} attached as a reference image.${twoPersonShotBlock(input.formatKey)}${input.requiredScene ? `\n\nSCENE OVERRIDE — CRITICAL: the scene MUST be: ${input.requiredScene}. Ignore any location implied by reference photos — keep ONLY faces / hair / identity from them.` : ''}
 
-Write the finished Nano Banana Pro image prompt now.`,
+Write the finished Nano Banana 3 image prompt now.`,
       }],
     })
     const raw = (msg.content[0] as { type: 'text'; text: string }).text.trim()

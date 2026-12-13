@@ -97,11 +97,11 @@ const CONTENT_TYPES_PUB: PubContentType[] = [
     opts: [{ key: 'duration', choices: ['5s','10s'], default: '5s' }],
     crMod: (s) => ugcPackageCost(PUB_DUR[s.duration] ?? 5, '720p', 'seedance-mini') },
   { key: 'image', label: 'Product Image', sub: 'AI photo · studio shot', color: '#6B7A99', crBase: 5,
-    opts: [{ key: 'quality', choices: ['Budget (NB2)','Standard (NBPro 2K)','4K (NBPro 4K)'], default: 'Budget (NB2)' }],
-    crMod: (s) => s.quality === '4K (NBPro 4K)' ? 18 : s.quality === 'Standard (NBPro 2K)' ? 10 : 5 },
+    opts: [{ key: 'quality', choices: ['Fast (1K)','Best (2K)','Max (4K)'], default: 'Fast (1K)' }],
+    crMod: (s) => s.quality === 'Max (4K)' ? 18 : s.quality === 'Best (2K)' ? 10 : 5 },
   { key: 'influencer', label: 'AI Influencer', sub: 'Lifestyle · portrait', color: '#8E6E95', crBase: 8,
-    opts: [{ key: 'quality', choices: ['Budget (NB2)','Standard (NBPro 2K)','4K (NBPro 4K)'], default: 'Budget (NB2)' }],
-    crMod: (s) => s.quality === '4K (NBPro 4K)' ? 26 : s.quality === 'Standard (NBPro 2K)' ? 14 : 8 },
+    opts: [{ key: 'quality', choices: ['Fast (1K)','Best (2K)','Max (4K)'], default: 'Fast (1K)' }],
+    crMod: (s) => s.quality === 'Max (4K)' ? 26 : s.quality === 'Best (2K)' ? 14 : 8 },
   { key: 'cinematic', label: 'Cinematic Video', sub: 'Seedance · scene video', color: '#4F8A8B', crBase: 65,
     opts: [{ key: 'duration', choices: ['5s','10s','15s'], default: '5s' }, { key: 'quality', choices: ['720p','1080p','4K'], default: '720p' }],
     crMod: (s) => (PUB_DUR[s.duration] ?? 5) * (VIDEO_PER_S[s.quality] ?? 13) },
@@ -110,8 +110,8 @@ const CONTENT_TYPES_PUB: PubContentType[] = [
     crMod: (s) => Math.max(5, Math.ceil((parseInt(s.duration) || 30) * 15 / 80)) },
   { key: 'social', label: 'Social Post', sub: 'AI copywriting', color: '#D98E5F', crBase: 5 },
   { key: 'carousel', label: 'Carousel', sub: 'AI slides · per carousel', color: '#B4776A', crBase: 6 * CAROUSEL_SLIDE_CR,
-    opts: [{ key: 'slides', choices: ['4','6','8','10'], default: '6' }, { key: 'model', choices: ['Budget (NB2)','Standard (NBPro)'], default: 'Standard (NBPro)' }],
-    crMod: (s) => (parseInt(s.slides) || 6) * (s.model === 'Budget (NB2)' ? CAROUSEL_SLIDE_NB2_CR : CAROUSEL_SLIDE_CR) },
+    opts: [{ key: 'slides', choices: ['4','6','8','10'], default: '6' }, { key: 'model', choices: ['Fast (1K)','Best (2K)'], default: 'Best (2K)' }],
+    crMod: (s) => (parseInt(s.slides) || 6) * (s.model === 'Fast (1K)' ? CAROUSEL_SLIDE_NB2_CR : CAROUSEL_SLIDE_CR) },
 ]
 
 function pubGetCrEach(t: PubContentType, sel: Record<string, string>): number {

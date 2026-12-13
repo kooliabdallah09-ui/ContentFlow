@@ -177,7 +177,7 @@ Return ONLY valid JSON (no markdown):
 // -------- generate_image --------
 const generateImage: McpTool = {
   name: 'generate_image',
-  description: 'Generate a marketing image with Nano Banana Pro. Returns a URL you can use anywhere.',
+  description: 'Generate a marketing image with Nano Banana 3. Returns a URL you can use anywhere.',
   inputSchema: {
     type: 'object',
     properties: {

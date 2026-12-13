@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { chargeCredits, type CreditHolder } from '@/lib/deduct-credits'
 import { generateNanoBananaImage } from '@/lib/nanobanana'
+import { fitSlide } from '@/lib/fit-slides'
 import { CAROUSEL_SLIDE_CR, CAROUSEL_SLIDE_NB2_CR } from '@/lib/image-pricing'
 
 export const maxDuration = 120
@@ -129,6 +130,7 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
   const allRefs = [...influencerRefs, ...extraRefs]
   const opts = {
     model,
+    resolution: model === 'pro' ? '2K' as const : undefined,
     style: (influencerAppearance ? 'realistic' : 'professional') as 'realistic' | 'professional',
     ratio: (platform === 'tiktok' ? '9:16' : platform === 'linkedin' ? '1:1' : '4:5') as '9:16' | '1:1' | '4:5',
     referenceImages: allRefs.length ? allRefs : undefined,
@@ -142,12 +144,12 @@ async function handlePOST(credit: CreditHolder, request: NextRequest) {
   // One in-line retry (same pattern as the batch endpoint)
   let result: Awaited<ReturnType<typeof generateNanoBananaImage>> | null = null
   try {
-    result = await generateNanoBananaImage(finalPrompt, opts)
+    result = await fitSlide(await generateNanoBananaImage(finalPrompt, opts))
   } catch (firstErr) {
     console.warn('[carousel-slide] first attempt failed, retrying in 2s:', firstErr instanceof Error ? firstErr.message : firstErr)
     await new Promise(r => setTimeout(r, 2000))
     try {
-      result = await generateNanoBananaImage(finalPrompt, opts)
+      result = await fitSlide(await generateNanoBananaImage(finalPrompt, opts))
     } catch (secondErr) {
       console.warn('[carousel-slide] retry also failed:', secondErr instanceof Error ? secondErr.message : secondErr)
       await refundIfNeeded('both attempts failed')

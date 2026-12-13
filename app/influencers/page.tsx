@@ -12,6 +12,7 @@ import { getSupabase } from '@/lib/auth'
 import { canAccessInfluencerStudio } from '@/lib/pov-access'
 import { showError, showSuccess } from '@/lib/notifications'
 import { Loader2, Trash2, Camera, Clapperboard, Sparkles, ArrowLeft, ImagePlus, X } from 'lucide-react'
+import { CREATOR_CREATE_CR, CREATOR_CREATE_NB2_CR } from '@/lib/image-pricing'
 import { compressImageFile, type CompressedImage } from '@/lib/image-compress'
 import { useImageDrop } from '@/hooks/useImageDrop'
 import { ShootProgress, estimateShootSeconds } from '@/components/ShootProgress'
@@ -674,7 +675,7 @@ export default function InfluencersPage() {
             onClick={() => regenerateLook('pro')}
             style={{ width: '100%', textAlign: 'left', padding: '10px 14px', fontSize: 12.5, background: 'transparent', border: 'none', color: 'var(--ink-2)', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 2 }}
           >
-            <span style={{ fontWeight: 600 }}>Nano Banana Pro · 32 cr</span>
+            <span style={{ fontWeight: 600 }}>Best 2K · {CREATOR_CREATE_CR} cr</span>
             <span style={{ fontSize: 11, color: 'var(--ink-mute)' }}>Best fidelity for face + identity</span>
           </button>
           <div style={{ height: 1, background: 'var(--border)' }} />
@@ -682,8 +683,8 @@ export default function InfluencersPage() {
             onClick={() => regenerateLook('nb2')}
             style={{ width: '100%', textAlign: 'left', padding: '10px 14px', fontSize: 12.5, background: 'transparent', border: 'none', color: 'var(--ink-2)', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 2 }}
           >
-            <span style={{ fontWeight: 600 }}>Nano Banana 2 · 20 cr</span>
-            <span style={{ fontSize: 11, color: 'var(--ink-mute)' }}>Cheaper, slightly less accurate</span>
+            <span style={{ fontWeight: 600 }}>Fast 1K · {CREATOR_CREATE_NB2_CR} cr</span>
+            <span style={{ fontSize: 11, color: 'var(--ink-mute)' }}>Cheaper, smaller pictures</span>
           </button>
         </div>,
         document.body,
@@ -1007,9 +1008,9 @@ export default function InfluencersPage() {
               <span style={{ fontSize: 11.5, color: 'var(--ink-mute)' }}>{shotCount * (shootModel === 'nb2' ? 4 : shootModel === '4k' ? 14 : 8)} cr</span>
             </div>
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <button onClick={() => setShootModel('nb2')} title="Cheaper — not as faithful to the face, can make small mistakes" style={chip(shootModel === 'nb2')}>NB2 · 4 cr · less accurate</button>
-              <button onClick={() => setShootModel('pro')} title="Best identity fidelity" style={chip(shootModel === 'pro')}>Pro · 8 cr</button>
-              <button onClick={() => setShootModel('4k')} title="Nano Banana Pro at 4K output — maximum detail" style={chip(shootModel === '4k')}>4K · 14 cr</button>
+              <button onClick={() => setShootModel('nb2')} title="Cheaper, smaller picture" style={chip(shootModel === 'nb2')}>Fast 1K · 4 cr</button>
+              <button onClick={() => setShootModel('pro')} title="Best identity fidelity" style={chip(shootModel === 'pro')}>Best 2K · 8 cr</button>
+              <button onClick={() => setShootModel('4k')} title="Maximum detail" style={chip(shootModel === '4k')}>4K · 14 cr</button>
             </div>
           </div>
         </div>
@@ -1471,11 +1472,11 @@ export default function InfluencersPage() {
           <div style={{ display: 'flex', gap: 8 }}>
             <button onClick={() => setCreateModel('pro')} style={{ ...chip(createModel === 'pro'), flexDirection: 'column', alignItems: 'flex-start', borderRadius: 6, padding: '10px 14px' }}>
               <span style={{ fontWeight: 700 }}>Nano Banana 3</span>
-              <span style={{ fontSize: 11, opacity: 0.8 }}>best identity fidelity · 18 cr</span>
+              <span style={{ fontSize: 11, opacity: 0.8 }}>2K, best quality · {CREATOR_CREATE_CR} cr</span>
             </button>
             <button onClick={() => setCreateModel('nb2')} style={{ ...chip(createModel === 'nb2'), flexDirection: 'column', alignItems: 'flex-start', borderRadius: 6, padding: '10px 14px' }}>
-              <span style={{ fontWeight: 700 }}>Nano Banana 2</span>
-              <span style={{ fontSize: 11, opacity: 0.8 }}>cheaper · 11 cr · not as sharp, can make mistakes</span>
+              <span style={{ fontWeight: 700 }}>Nano Banana 3 Fast</span>
+              <span style={{ fontSize: 11, opacity: 0.8 }}>1K, smaller pictures · {CREATOR_CREATE_NB2_CR} cr</span>
             </button>
           </div>
         </div>
@@ -1543,7 +1544,7 @@ export default function InfluencersPage() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ fontSize: 12, color: 'var(--ink-mute)' }}>{createModel === 'nb2' ? '12' : '20'} cr — identity + portrait</span>
+          <span style={{ fontSize: 12, color: 'var(--ink-mute)' }}>{createModel === 'nb2' ? CREATOR_CREATE_NB2_CR : CREATOR_CREATE_CR} cr — identity + portrait</span>
           <button onClick={create} disabled={creating} className="btn btn-primary" style={{ padding: '11px 22px', fontSize: 13.5, display: 'inline-flex', alignItems: 'center', gap: 7, marginLeft: 'auto' }}>
             {creating ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} {creating ? 'Casting…' : 'Create influencer'}
           </button>

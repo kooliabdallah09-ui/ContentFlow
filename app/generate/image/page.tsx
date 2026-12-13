@@ -26,8 +26,8 @@ const STYLES = [
 ]
 
 const IMAGE_MODELS = [
-  { id: 'pro' as const, label: 'NB Pro', note: 'best quality' },
-  { id: 'nb2' as const, label: 'NB2',    note: 'cheaper · less accurate' },
+  { id: 'pro' as const, label: 'Nano Banana 3', note: 'best quality' },
+  { id: 'nb2' as const, label: 'Fast 1K', note: 'cheaper, smaller picture' },
 ]
 
 const RATIOS = [
@@ -381,7 +381,7 @@ export default function ImageGeneratorPage() {
             )
           })}
 
-          {/* Resolution — NB Pro only */}
+          {/* Resolution, best quality only */}
           {imgModel === 'pro' && (['2K', '4K'] as const).map(r => {
             const active = imgResolution === r
             return (

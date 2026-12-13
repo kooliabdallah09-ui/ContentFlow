@@ -99,7 +99,7 @@ const TOOL_DEFS: Record<string, Anthropic.Tool> = {
   },
   generate_image: {
     name: 'generate_image',
-    description: 'Generate an image with Nano Banana Pro and render it inline in the chat. Use this when the user asks to "generate", "make", "create" an image, photo, picture, or scene. Costs ' + NB_PRO_IMAGE_CR + ' credits.',
+    description: 'Generate an image with Nano Banana 3 and render it inline in the chat. Use this when the user asks to "generate", "make", "create" an image, photo, picture, or scene. Costs ' + NB_PRO_IMAGE_CR + ' credits.',
     input_schema: {
       type: 'object',
       properties: {
